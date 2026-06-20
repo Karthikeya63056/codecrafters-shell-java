@@ -4,12 +4,10 @@ import java.util.*;
 
 public class Main {
 
-    private static final Set<String> BUILTINS =
-            Set.of("echo", "exit", "type", "pwd", "cat");
+    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cat");
 
     public static void main(String[] args) throws Exception {
-        BufferedReader reader =
-                new BufferedReader(new InputStreamReader(System.in));
+        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
 
         while (true) {
             System.out.print("$ ");
@@ -58,8 +56,7 @@ public class Main {
                         Path.of(redirectFile),
                         output,
                         StandardOpenOption.CREATE,
-                        StandardOpenOption.TRUNCATE_EXISTING
-                );
+                        StandardOpenOption.TRUNCATE_EXISTING);
             } else {
                 System.out.print(output);
             }
@@ -117,8 +114,7 @@ public class Main {
                 result.append(Files.readString(Path.of(file)));
             } catch (IOException e) {
                 System.err.println(
-                        "cat: " + file + ": No such file or directory"
-                );
+                        "cat: " + file + ": No such file or directory");
             }
         }
 
@@ -173,45 +169,74 @@ public class Main {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
 
-        boolean singleQuote = false;
-        boolean doubleQuote = false;
+        boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
 
         for (int i = 0; i < input.length(); i++) {
-            char ch = input.charAt(i);
+            char c = input.charAt(i);
 
-            if (singleQuote) {
-                if (ch == '\'') {
-                    singleQuote = false;
+            // Inside single quotes: everything is literal
+            if (inSingleQuotes) {
+                if (c == '\'') {
+                    inSingleQuotes = false;
                 } else {
-                    current.append(ch);
+                    current.append(c);
                 }
                 continue;
             }
 
-            if (doubleQuote) {
-                if (ch == '"') {
-                    doubleQuote = false;
-                } else if (ch == '\\'
-                        && i + 1 < input.length()
-                        && ("\\$\"`\n".indexOf(input.charAt(i + 1)) >= 0)) {
-                    current.append(input.charAt(++i));
+            // Inside double quotes
+            if (inDoubleQuotes) {
+                if (c == '"') {
+                    inDoubleQuotes = false;
+                } else if (c == '\\') {
+                    if (i + 1 < input.length()) {
+                        char next = input.charAt(i + 1);
+
+                        if (next == '\\' ||
+                                next == '"' ||
+                                next == '$' ||
+                                next == '`' ||
+                                next == '\n') {
+                            current.append(next);
+                            i++;
+                        } else {
+                            current.append('\\');
+                        }
+                    } else {
+                        current.append('\\');
+                    }
                 } else {
-                    current.append(ch);
+                    current.append(c);
                 }
                 continue;
             }
 
-            if (ch == '\'') {
-                singleQuote = true;
-            } else if (ch == '"') {
-                doubleQuote = true;
-            } else if (Character.isWhitespace(ch)) {
-                if (current.length() > 0) {
-                    tokens.add(current.toString());
-                    current.setLength(0);
-                }
-            } else {
-                current.append(ch);
+            // Outside quotes
+            switch (c) {
+                case '\'':
+                    inSingleQuotes = true;
+                    break;
+
+                case '"':
+                    inDoubleQuotes = true;
+                    break;
+
+                case '\\':
+                    if (i + 1 < input.length()) {
+                        current.append(input.charAt(++i));
+                    }
+                    break;
+
+                default:
+                    if (Character.isWhitespace(c)) {
+                        if (current.length() > 0) {
+                            tokens.add(current.toString());
+                            current.setLength(0);
+                        }
+                    } else {
+                        current.append(c);
+                    }
             }
         }
 
