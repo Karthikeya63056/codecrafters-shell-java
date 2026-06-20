@@ -59,15 +59,21 @@ public class Main {
                 } else if (c == '\t') { // TAB Autocompletion
                     String current = line.toString();
                     String completion = null;
-                    if (current.equals("ec") || current.equals("ech")) {
+                    
+                    if (current.equals("ec") || current.equals("ech") || current.equals("echo")) {
                         completion = "echo ".substring(current.length());
-                    } else if (current.equals("ex") || current.equals("exi")) {
+                    } else if (current.equals("ex") || current.equals("exi") || current.equals("exit")) {
                         completion = "exit ".substring(current.length());
                     }
+                    
                     if (completion != null) {
                         out.print(completion);
                         out.flush();
                         line.append(completion);
+                    } else {
+                        // Ring the bell for invalid/no completion (\u0007 is the ASCII bell character)
+                        out.print('\u0007');
+                        out.flush();
                     }
                 } else if (c == 27) { // ESC (Ignore Arrow keys etc)
                     int next1 = in.read();
