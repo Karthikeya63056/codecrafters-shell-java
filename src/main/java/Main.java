@@ -136,19 +136,39 @@ public class Main {
                                         // Sort alphabetically for multiple candidates
                                         Collections.sort(validCandidates);
                                         
-                                        if (consecutiveTabs == 1) {
-                                            // First TAB: ring bell
-                                            out.print('\u0007');
+                                        // Calculate Longest Common Prefix (LCP)
+                                        String lcp = validCandidates.get(0);
+                                        for (int i = 1; i < validCandidates.size(); i++) {
+                                            String cand = validCandidates.get(i);
+                                            while (!cand.startsWith(lcp)) {
+                                                lcp = lcp.substring(0, lcp.length() - 1);
+                                                if (lcp.isEmpty()) break;
+                                            }
+                                        }
+                                        
+                                        if (lcp.startsWith(prefix) && lcp.length() > prefix.length()) {
+                                            // Complete to LCP (no trailing space)
+                                            String completionText = lcp.substring(prefix.length());
+                                            out.print(completionText);
                                             out.flush();
-                                        } else if (consecutiveTabs >= 2) {
-                                            // Second TAB: display matches and redisplay prompt
-                                            out.println();
-                                            out.print(String.join("  ", validCandidates));
-                                            out.println();
-                                            out.print("$ ");
-                                            out.print(line.toString());
-                                            out.flush();
+                                            line.append(completionText);
                                             consecutiveTabs = 0;
+                                        } else {
+                                            // LCP doesn't extend the prefix
+                                            if (consecutiveTabs == 1) {
+                                                // First TAB: ring bell
+                                                out.print('\u0007');
+                                                out.flush();
+                                            } else if (consecutiveTabs >= 2) {
+                                                // Second TAB: display matches and redisplay prompt
+                                                out.println();
+                                                out.print(String.join("  ", validCandidates));
+                                                out.println();
+                                                out.print("$ ");
+                                                out.print(line.toString());
+                                                out.flush();
+                                                consecutiveTabs = 0;
+                                            }
                                         }
                                     } else {
                                         // No valid candidates after filtering
