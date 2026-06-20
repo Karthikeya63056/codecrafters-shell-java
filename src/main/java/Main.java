@@ -413,7 +413,14 @@ public class Main {
                 return new String[]{target + ": not found\n", ""};
 
             case "complete":
-                // Actual behavior will be implemented in later stages
+                // Handle the -p flag: print error message for unregistered commands
+                if (tokens.size() >= 2 && tokens.get(1).equals("-p")) {
+                    if (tokens.size() >= 3) {
+                        String cmdName = tokens.get(2);
+                        return new String[]{"", "complete: " + cmdName + ": no completion specification\n"};
+                    }
+                }
+                // No other behavior implemented yet
                 return new String[]{"", ""};
 
             default:
