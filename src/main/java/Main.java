@@ -63,83 +63,105 @@ public class Main {
                     consecutiveTabs++;
                     String current = line.toString();
                     
-                    // 1. Gather all builtins
-                    Set<String> candidates = new HashSet<>(BUILTINS);
+                    int lastSpaceIndex = current.lastIndexOf(' ');
+                    boolean isArgument = (lastSpaceIndex != -1);
+                    String prefix = isArgument ? current.substring(lastSpaceIndex + 1) : current;
                     
-                    // 2. Gather all executable files from PATH
-                    String pathEnv = System.getenv("PATH");
-                    if (pathEnv != null) {
-                        for (String dir : pathEnv.split(File.pathSeparator)) {
-                            File pathDir = new File(dir);
-                            if (pathDir.isDirectory()) {
-                                File[] files = pathDir.listFiles();
-                                if (files != null) {
-                                    for (File f : files) {
-                                        if (f.canExecute() && !f.isDirectory()) {
-                                            candidates.add(f.getName());
-                                        }
-                                    }
+                    List<String> matches = new ArrayList<>();
+                    
+                    if (isArgument) {
+                        // Filename completion in current directory
+                        File[] files = currentDir.toFile().listFiles();
+                        if (files != null) {
+                            for (File f : files) {
+                                if (f.getName().startsWith(prefix)) {
+                                    matches.add(f.getName());
                                 }
                             }
                         }
-                    }
-
-                    // 3. Filter candidates that start with the current input
-                    List<String> matches = new ArrayList<>();
-                    for (String cand : candidates) {
-                        if (cand.startsWith(current)) {
-                            matches.add(cand);
-                        }
-                    }
-                    
-                    // Sort alphabetically for consistent behavior and the double-tab list requirement
-                    Collections.sort(matches);
-
-                    // 4. Handle completion based on the number of matches
-                    if (matches.size() == 1) {
-                        String match = matches.get(0);
-                        String completion = match.substring(current.length()) + " ";
-                        out.print(completion);
-                        out.flush();
-                        line.append(completion);
-                        consecutiveTabs = 0;
-                    } else if (matches.size() > 1) {
-                        // Find longest common prefix (LCP)
-                        String commonPrefix = matches.get(0);
-                        for (int i = 1; i < matches.size(); i++) {
-                            while (!matches.get(i).startsWith(commonPrefix)) {
-                                commonPrefix = commonPrefix.substring(0, commonPrefix.length() - 1);
-                                if (commonPrefix.isEmpty()) break;
-                            }
-                        }
+                        Collections.sort(matches);
                         
-                        if (commonPrefix.length() > current.length()) {
-                            // We can still complete more characters
-                            String completion = commonPrefix.substring(current.length());
+                        if (matches.size() == 1) {
+                            String match = matches.get(0);
+                            String completion = match.substring(prefix.length()) + " ";
                             out.print(completion);
                             out.flush();
                             line.append(completion);
                             consecutiveTabs = 0;
                         } else {
-                            // No more common characters to complete
-                            if (consecutiveTabs == 1) {
-                                out.print('\u0007'); // Ring bell on first TAB
-                                out.flush();
-                            } else if (consecutiveTabs >= 2) {
-                                // Print all matches on a new line, then restore prompt
-                                out.println();
-                                out.print(String.join("  ", matches));
-                                out.println();
-                                out.print("$ ");
-                                out.print(line.toString());
-                                out.flush();
-                                consecutiveTabs = 0;
-                            }
+                            // For now, just ring bell if 0 or >1 matches for arguments
+                            out.print('\u0007');
+                            out.flush();
+                            consecutiveTabs = 0;
                         }
                     } else {
-                        out.print('\u0007'); // Ring bell if no matches
-                        out.flush();
-                        consecutiveTabs = 0;
+                        // Command completion
+                        Set<String> candidates = new HashSet<>(BUILTINS);
+                        String pathEnv = System.getenv("PATH");
+                        if (pathEnv != null) {
+                            for (String dir : pathEnv.split(File.pathSeparator)) {
+                                File pathDir = new File(dir);
+                                if (pathDir.isDirectory()) {
+                                    File[] files = pathDir.listFiles();
+                                    if (files != null) {
+                                        for (File f : files) {
+                                            if (f.canExecute() && !f.isDirectory()) {
+                                                candidates.add(f.getName());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        for (String cand : candidates) {
+                            if (cand.startsWith(prefix)) {
+                                matches.add(cand);
+                            }
+                        }
+                        Collections.sort(matches);
+
+                        if (matches.size() == 1) {
+                            String match = matches.get(0);
+                            String completion = match.substring(prefix.length()) + " ";
+                            out.print(completion);
+                            out.flush();
+                            line.append(completion);
+                            consecutiveTabs = 0;
+                        } else if (matches.size() > 1) {
+                            String commonPrefix = matches.get(0);
+                            for (int i = 1; i < matches.size(); i++) {
+                                while (!matches.get(i).startsWith(commonPrefix)) {
+                                    commonPrefix = commonPrefix.substring(0, commonPrefix.length() - 1);
+                                    if (commonPrefix.isEmpty()) break;
+                                }
+                            }
+                            
+                            if (commonPrefix.length() > prefix.length()) {
+                                String completion = commonPrefix.substring(prefix.length());
+                                out.print(completion);
+                                out.flush();
+                                line.append(completion);
+                                consecutiveTabs = 0;
+                            } else {
+                                if (consecutiveTabs == 1) {
+                                    out.print('\u0007');
+                                    out.flush();
+                                } else if (consecutiveTabs >= 2) {
+                                    out.println();
+                                    out.print(String.join("  ", matches));
+                                    out.println();
+                                    out.print("$ ");
+                                    out.print(line.toString());
+                                    out.flush();
+                                    consecutiveTabs = 0;
+                                }
+                            }
+                        } else {
+                            out.print('\u0007');
+                            out.flush();
+                            consecutiveTabs = 0;
+                        }
                     }
                 } else if (c == 27) { // ESC (Ignore Arrow keys etc)
                     int next1 = in.read();
