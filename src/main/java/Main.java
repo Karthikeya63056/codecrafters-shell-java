@@ -4,16 +4,14 @@ import java.util.*;
 
 public class Main {
 
-    private static Path currentDirectory =
-            Paths.get(System.getProperty("user.dir"));
+    private static Path currentDirectory = Paths.get(System.getProperty("user.dir"));
 
     private static final Set<String> BUILTINS = Set.of(
             "echo",
             "exit",
             "type",
             "pwd",
-            "cd"
-    );
+            "cd");
 
     public static void main(String[] args) {
 
@@ -104,8 +102,7 @@ public class Main {
             currentDirectory = newPath;
         } else {
             System.out.println(
-                    "cd: " + target + ": No such file or directory"
-            );
+                    "cd: " + target + ": No such file or directory");
         }
     }
 
@@ -190,12 +187,32 @@ public class Main {
 
             if (inDoubleQuote) {
 
-                if (c == '"') {
-                    inDoubleQuote = false;
-                } else {
-                    current.append(c);
+                if (c == '\\') {
+
+                    if (i + 1 < input.length()) {
+
+                        char next = input.charAt(i + 1);
+
+                        if (next == '"' || next == '\\') {
+                            current.append(next);
+                            i++;
+                        } else {
+                            current.append('\\');
+                        }
+
+                    } else {
+                        current.append('\\');
+                    }
+
+                    continue;
                 }
 
+                if (c == '"') {
+                    inDoubleQuote = false;
+                    continue;
+                }
+
+                current.append(c);
                 continue;
             }
 
