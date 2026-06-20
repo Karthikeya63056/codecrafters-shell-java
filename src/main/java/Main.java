@@ -52,7 +52,7 @@ public class Main {
             }
 
             // exit
-            if (input.equals("exit 0") || input.equals("exit")) {
+            if (input.equals("exit") || input.equals("exit 0")) {
                 break;
             }
 
@@ -72,6 +72,11 @@ public class Main {
             if (input.startsWith("cd ")) {
                 String path = input.substring(3).trim();
 
+                // Handle cd ~
+                if (path.equals("~")) {
+                    path = System.getenv("HOME");
+                }
+
                 File targetDirectory;
 
                 if (new File(path).isAbsolute()) {
@@ -89,8 +94,7 @@ public class Main {
 
                 } else {
                     System.out.println(
-                            "cd: " + path
-                                    + ": No such file or directory"
+                            "cd: " + path + ": No such file or directory"
                     );
                 }
 
@@ -102,9 +106,7 @@ public class Main {
                 String command = input.substring(5).trim();
 
                 if (builtins.contains(command)) {
-                    System.out.println(
-                            command + " is a shell builtin"
-                    );
+                    System.out.println(command + " is a shell builtin");
                 } else {
                     File executable = findExecutable(command);
 
