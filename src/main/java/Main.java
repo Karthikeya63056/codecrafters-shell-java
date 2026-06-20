@@ -31,8 +31,12 @@ public class Main {
                 "echo",
                 "exit",
                 "type",
-                "pwd"
+                "pwd",
+                "cd"
         );
+
+        File currentDirectory =
+                new File(System.getProperty("user.dir"));
 
         while (true) {
             System.out.print("$ ");
@@ -43,35 +47,60 @@ public class Main {
                 continue;
             }
 
-            // exit builtin
+            // exit
             if (input.equals("exit")) {
                 break;
             }
 
-            // echo builtin
+            // echo
             if (input.startsWith("echo ")) {
                 System.out.println(input.substring(5));
                 continue;
             }
 
-            // pwd builtin
+            // pwd
             if (input.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory.getAbsolutePath());
                 continue;
             }
 
-            // type builtin
+            // cd
+            if (input.startsWith("cd ")) {
+                String path = input.substring(3).trim();
+
+                File targetDirectory = new File(path);
+
+                if (targetDirectory.exists()
+                        && targetDirectory.isDirectory()) {
+
+                    currentDirectory =
+                            targetDirectory.getCanonicalFile();
+
+                } else {
+                    System.out.println(
+                            "cd: " + path
+                                    + ": No such file or directory"
+                    );
+                }
+
+                continue;
+            }
+
+            // type
             if (input.startsWith("type ")) {
-                String command = input.substring(5);
+                String command = input.substring(5).trim();
 
                 if (builtins.contains(command)) {
-                    System.out.println(command + " is a shell builtin");
+                    System.out.println(
+                            command + " is a shell builtin"
+                    );
                 } else {
                     File executable = findExecutable(command);
 
                     if (executable != null) {
                         System.out.println(
-                                command + " is " + executable.getAbsolutePath()
+                                command + " is "
+                                        + executable.getAbsolutePath()
                         );
                     } else {
                         System.out.println(command + ": not found");
@@ -81,7 +110,7 @@ public class Main {
                 continue;
             }
 
-            // External command execution
+            // external commands
             String[] parts = input.split("\\s+");
             String command = parts[0];
 
@@ -93,12 +122,15 @@ public class Main {
                 ProcessBuilder processBuilder =
                         new ProcessBuilder(commandLine);
 
+                processBuilder.directory(currentDirectory);
                 processBuilder.inheritIO();
 
                 Process process = processBuilder.start();
                 process.waitFor();
             } else {
-                System.out.println(command + ": command not found");
+                System.out.println(
+                        command + ": command not found"
+                );
             }
         }
 
