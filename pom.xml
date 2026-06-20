@@ -8,12 +8,21 @@
     <artifactId>codecrafters-shell</artifactId>
     <version>1.0</version>
 
-   <properties>
+    <properties>
         <maven.compiler.source>26</maven.compiler.source>
         <maven.compiler.target>26</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>26</java.version>
     </properties>
+
+    <dependencies>
+        <!-- JLine for terminal interaction, line editing, and tab autocompletion -->
+        <dependency>
+            <groupId>org.jline</groupId>
+            <artifactId>jline</artifactId>
+            <version>3.21.0</version>
+        </dependency>
+    </dependencies>
 
     <build>
         <plugins>

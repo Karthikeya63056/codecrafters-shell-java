@@ -2,6 +2,14 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 
+import org.jline.reader.EndOfFileException;
+import org.jline.reader.LineReader;
+import org.jline.reader.LineReaderBuilder;
+import org.jline.reader.UserInterruptException;
+import org.jline.reader.impl.completer.StringsCompleter;
+import org.jline.terminal.Terminal;
+import org.jline.terminal.TerminalBuilder;
+
 public class Main {
 
     private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd");
@@ -10,13 +18,27 @@ public class Main {
     private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
     public static void main(String[] args) throws Exception {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
+        // Initialize JLine Terminal and LineReader
+        Terminal terminal = TerminalBuilder.builder().system(true).build();
+        LineReader reader = LineReaderBuilder.builder()
+                .terminal(terminal)
+                // StringsCompleter automatically matches prefixes and appends a trailing space
+                .completer(new StringsCompleter("echo", "exit"))
+                .build();
 
         while (true) {
-            System.out.print("$ ");
-            System.out.flush();
+            String line;
+            try {
+                // Read line with prompt. JLine handles history, line editing, and TAB completion here.
+                line = reader.readLine("$ ");
+            } catch (UserInterruptException e) {
+                // Ignore Ctrl+C
+                continue;
+            } catch (EndOfFileException e) {
+                // Exit on Ctrl+D
+                break;
+            }
 
-            String line = reader.readLine();
             if (line == null) {
                 break;
             }
