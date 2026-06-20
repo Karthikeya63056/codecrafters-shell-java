@@ -556,38 +556,39 @@ public class Main {
                 return new String[]{"", ""};
 
             case "jobs":
-                List<Job> activeJobs = new ArrayList<>();
-                Iterator<Job> it = jobs.iterator();
-                while (it.hasNext()) {
-                    Job job = it.next();
-                    // Only list jobs that are still running
-                    if (job.process.isAlive()) {
-                        activeJobs.add(job);
-                    } else {
-                        // Clean up finished jobs
-                        it.remove();
-                    }
-                }
-                
-                // Sort by job number to ensure correct sequential order
-                activeJobs.sort(Comparator.comparingInt(j -> j.jobNumber));
-                int size = activeJobs.size();
+                List<Job> currentJobs = new ArrayList<>(jobs);
+                currentJobs.sort(Comparator.comparingInt(j -> j.jobNumber));
+                int size = currentJobs.size();
                 StringBuilder sb = new StringBuilder();
+                List<Job> toRemove = new ArrayList<>();
                 
                 for (int i = 0; i < size; i++) {
-                    Job job = activeJobs.get(i);
+                    Job job = currentJobs.get(i);
                     char marker = ' ';
-                    
-                    // The most recent job gets '+', the second most recent gets '-'
                     if (i == size - 1) {
                         marker = '+';
                     } else if (i == size - 2) {
                         marker = '-';
                     }
                     
-                    // Format: [jobNum]<marker>  <Status padded to 24 chars><commandString>
-                    sb.append(String.format("[%d]%c  %-24s%s\n", job.jobNumber, marker, "Running", job.command));
+                    // Check if process is still alive
+                    boolean isAlive = job.process.isAlive();
+                    String status = isAlive ? "Running" : "Done";
+                    String cmdStr = job.command;
+                    
+                    if (!isAlive) {
+                        // Strip trailing " &" for completed jobs
+                        if (cmdStr.endsWith(" &")) {
+                            cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
+                        }
+                        toRemove.add(job);
+                    }
+                    
+                    sb.append(String.format("[%d]%c  %-24s%s\n", job.jobNumber, marker, status, cmdStr));
                 }
+                
+                // Reap completed jobs from the job table
+                jobs.removeAll(toRemove);
                 return new String[]{sb.toString(), ""};
 
             default:
@@ -602,9 +603,6 @@ public class Main {
         pb.directory(currentDir.toFile());
 
         if (isBackground) {
-            // For background jobs, we map output natively using ProcessBuilder so we don't block the shell thread.
-            // INHERIT ensures the background process shares the shell's stdout/stderr,
-            // allowing it to print directly to the terminal asynchronously.
             if (stdoutRedirectFile != null) {
                 File outFile = currentDir.resolve(stdoutRedirectFile).toFile();
                 pb.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(outFile) : ProcessBuilder.Redirect.to(outFile));
@@ -629,7 +627,6 @@ public class Main {
                 System.out.println("[" + backgroundJobCounter + "] " + pid);
                 System.out.flush();
                 
-                // Reconstruct command string and store job details
                 String cmdStr = String.join(" ", tokens) + " &";
                 jobs.add(new Job(backgroundJobCounter, pid, cmdStr, process));
                 
