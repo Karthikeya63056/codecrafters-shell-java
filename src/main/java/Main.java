@@ -108,20 +108,54 @@ public class Main {
                                 process.waitFor();
                                 
                                 if (!stdout.isEmpty()) {
-                                    // For this stage, the script outputs exactly one line (the candidate)
-                                    String candidate = stdout;
-                                    String completionText = "";
-                                    
-                                    if (candidate.startsWith(prefix)) {
-                                        completionText = candidate.substring(prefix.length()) + " ";
-                                    } else {
-                                        completionText = candidate + " ";
+                                    // Split output by newline to handle multiple candidates
+                                    String[] rawCandidates = stdout.split("\n");
+                                    List<String> validCandidates = new ArrayList<>();
+                                    for (String cand : rawCandidates) {
+                                        String trimmed = cand.trim();
+                                        if (!trimmed.isEmpty()) {
+                                            validCandidates.add(trimmed);
+                                        }
                                     }
                                     
-                                    out.print(completionText);
-                                    out.flush();
-                                    line.append(completionText);
-                                    consecutiveTabs = 0;
+                                    if (validCandidates.size() == 1) {
+                                        String candidate = validCandidates.get(0);
+                                        String completionText = "";
+                                        
+                                        if (candidate.startsWith(prefix)) {
+                                            completionText = candidate.substring(prefix.length()) + " ";
+                                        } else {
+                                            completionText = candidate + " ";
+                                        }
+                                        
+                                        out.print(completionText);
+                                        out.flush();
+                                        line.append(completionText);
+                                        consecutiveTabs = 0;
+                                    } else if (validCandidates.size() > 1) {
+                                        // Sort alphabetically for multiple candidates
+                                        Collections.sort(validCandidates);
+                                        
+                                        if (consecutiveTabs == 1) {
+                                            // First TAB: ring bell
+                                            out.print('\u0007');
+                                            out.flush();
+                                        } else if (consecutiveTabs >= 2) {
+                                            // Second TAB: display matches and redisplay prompt
+                                            out.println();
+                                            out.print(String.join("  ", validCandidates));
+                                            out.println();
+                                            out.print("$ ");
+                                            out.print(line.toString());
+                                            out.flush();
+                                            consecutiveTabs = 0;
+                                        }
+                                    } else {
+                                        // No valid candidates after filtering
+                                        out.print('\u0007');
+                                        out.flush();
+                                        consecutiveTabs = 0;
+                                    }
                                 } else {
                                     // Empty output: ring bell and leave input unchanged
                                     out.print('\u0007');
