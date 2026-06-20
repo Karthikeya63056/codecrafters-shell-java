@@ -510,21 +510,31 @@ public class Main {
                 return new String[]{target + ": not found\n", ""};
 
             case "complete":
-                // Handle -C flag: Register completion
-                if (tokens.size() >= 4 && tokens.get(1).equals("-C")) {
-                    String scriptPath = tokens.get(2);
-                    String cmdName = tokens.get(3);
-                    registeredCompletions.put(cmdName, scriptPath);
-                    return new String[]{"", ""};
-                } 
-                // Handle -p flag: Print completion
-                else if (tokens.size() >= 3 && tokens.get(1).equals("-p")) {
-                    String cmdName = tokens.get(2);
-                    if (registeredCompletions.containsKey(cmdName)) {
-                        String scriptPath = registeredCompletions.get(cmdName);
-                        return new String[]{"complete -C '" + scriptPath + "' " + cmdName + "\n", ""};
-                    } else {
-                        return new String[]{"", "complete: " + cmdName + ": no completion specification\n"};
+                if (tokens.size() >= 2) {
+                    String flag = tokens.get(1);
+                    
+                    // Handle -C flag: Register completion
+                    if (flag.equals("-C") && tokens.size() >= 4) {
+                        String scriptPath = tokens.get(2);
+                        String cmdName = tokens.get(3);
+                        registeredCompletions.put(cmdName, scriptPath);
+                        return new String[]{"", ""};
+                    } 
+                    // Handle -p flag: Print completion
+                    else if (flag.equals("-p") && tokens.size() >= 3) {
+                        String cmdName = tokens.get(2);
+                        if (registeredCompletions.containsKey(cmdName)) {
+                            String scriptPath = registeredCompletions.get(cmdName);
+                            return new String[]{"complete -C '" + scriptPath + "' " + cmdName + "\n", ""};
+                        } else {
+                            return new String[]{"", "complete: " + cmdName + ": no completion specification\n"};
+                        }
+                    } 
+                    // Handle -r flag: Remove completion
+                    else if (flag.equals("-r") && tokens.size() >= 3) {
+                        String cmdName = tokens.get(2);
+                        registeredCompletions.remove(cmdName);
+                        return new String[]{"", ""};
                     }
                 }
                 return new String[]{"", ""};
