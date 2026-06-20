@@ -70,7 +70,7 @@ public class Main {
                     List<String> matches = new ArrayList<>();
                     
                     if (isArgument) {
-                        // Filename completion
+                        // Filename/Directory completion
                         String dirPath = "";
                         String filePrefix = prefix;
                         int lastSlash = prefix.lastIndexOf('/');
@@ -82,21 +82,31 @@ public class Main {
                         
                         File searchDir = currentDir.resolve(dirPath).toFile();
                         File[] files = searchDir.listFiles();
+                        List<File> matchedFiles = new ArrayList<>();
+                        
                         if (files != null) {
                             for (File f : files) {
                                 if (f.getName().startsWith(filePrefix)) {
-                                    matches.add(dirPath + f.getName());
+                                    matchedFiles.add(f);
                                 }
                             }
                         }
-                        Collections.sort(matches);
+                        matchedFiles.sort(Comparator.comparing(File::getName));
                         
-                        if (matches.size() == 1) {
-                            String match = matches.get(0);
-                            String completion = match.substring(prefix.length()) + " ";
-                            out.print(completion);
+                        if (matchedFiles.size() == 1) {
+                            File matchedFile = matchedFiles.get(0);
+                            String completionText = matchedFile.getName().substring(filePrefix.length());
+                            
+                            // Append '/' for directories, ' ' for files
+                            if (matchedFile.isDirectory()) {
+                                completionText += "/";
+                            } else {
+                                completionText += " ";
+                            }
+                            
+                            out.print(completionText);
                             out.flush();
-                            line.append(completion);
+                            line.append(completionText);
                             consecutiveTabs = 0;
                         } else {
                             // For now, just ring bell if 0 or >1 matches for arguments
