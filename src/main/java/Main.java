@@ -15,7 +15,7 @@ public class Main {
             "cd"
     );
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
 
         Scanner scanner = new Scanner(System.in);
 
@@ -168,7 +168,6 @@ public class Main {
     private static List<String> parseCommand(String input) {
 
         List<String> tokens = new ArrayList<>();
-
         StringBuilder current = new StringBuilder();
 
         boolean inSingleQuote = false;
@@ -200,22 +199,37 @@ public class Main {
                 continue;
             }
 
+            if (c == '\\') {
+
+                if (i + 1 < input.length()) {
+                    current.append(input.charAt(i + 1));
+                    i++;
+                }
+
+                continue;
+            }
+
             if (c == '\'') {
                 inSingleQuote = true;
+                continue;
             }
-            else if (c == '"') {
+
+            if (c == '"') {
                 inDoubleQuote = true;
+                continue;
             }
-            else if (Character.isWhitespace(c)) {
+
+            if (Character.isWhitespace(c)) {
 
                 if (current.length() > 0) {
                     tokens.add(current.toString());
                     current.setLength(0);
                 }
+
+                continue;
             }
-            else {
-                current.append(c);
-            }
+
+            current.append(c);
         }
 
         if (current.length() > 0) {
