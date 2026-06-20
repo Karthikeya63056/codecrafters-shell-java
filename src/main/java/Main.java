@@ -553,7 +553,9 @@ public class Main {
         pb.directory(currentDir.toFile());
 
         if (isBackground) {
-            // For background jobs, we map output natively using ProcessBuilder so we don't block the shell thread
+            // For background jobs, we map output natively using ProcessBuilder so we don't block the shell thread.
+            // INHERIT ensures the background process shares the shell's stdout/stderr,
+            // allowing it to print directly to the terminal asynchronously.
             if (stdoutRedirectFile != null) {
                 File outFile = currentDir.resolve(stdoutRedirectFile).toFile();
                 pb.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(outFile) : ProcessBuilder.Redirect.to(outFile));
