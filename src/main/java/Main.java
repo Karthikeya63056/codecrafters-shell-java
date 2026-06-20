@@ -72,7 +72,13 @@ public class Main {
 
         switch (command) {
             case "exit":
-                if (tokens.size() > 1 && tokens.get(1).equals("0")) {
+                if (tokens.size() > 1) {
+                    try {
+                        System.exit(Integer.parseInt(tokens.get(1)));
+                    } catch (NumberFormatException e) {
+                        System.exit(1);
+                    }
+                } else {
                     System.exit(0);
                 }
                 return "";
