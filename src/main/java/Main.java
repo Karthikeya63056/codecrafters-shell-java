@@ -99,10 +99,20 @@ public class Main {
                                     out.flush();
                                     line.append(completionText);
                                     consecutiveTabs = 0;
-                                    continue; // Skip default completion logic
+                                } else {
+                                    // Empty output: ring bell and leave input unchanged
+                                    out.print('\u0007');
+                                    out.flush();
+                                    consecutiveTabs = 0;
                                 }
+                                // Skip default completion logic since a completer is registered
+                                continue; 
                             } catch (Exception e) {
-                                // If script execution fails, fall through to default completion
+                                // If script execution fails, ring bell and skip default logic
+                                out.print('\u0007');
+                                out.flush();
+                                consecutiveTabs = 0;
+                                continue;
                             }
                         }
                     }
