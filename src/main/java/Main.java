@@ -556,6 +556,7 @@ public class Main {
                 return new String[]{"", ""};
 
             case "jobs":
+                // Take a snapshot of current jobs and sort them by job number
                 List<Job> currentJobs = new ArrayList<>(jobs);
                 currentJobs.sort(Comparator.comparingInt(j -> j.jobNumber));
                 int size = currentJobs.size();
@@ -565,13 +566,15 @@ public class Main {
                 for (int i = 0; i < size; i++) {
                     Job job = currentJobs.get(i);
                     char marker = ' ';
+                    
+                    // Assign markers based on the current list of jobs being displayed
                     if (i == size - 1) {
                         marker = '+';
                     } else if (i == size - 2) {
                         marker = '-';
                     }
                     
-                    // Check if process is still alive
+                    // Check if process is still alive (non-blocking)
                     boolean isAlive = job.process.isAlive();
                     String status = isAlive ? "Running" : "Done";
                     String cmdStr = job.command;
@@ -587,7 +590,7 @@ public class Main {
                     sb.append(String.format("[%d]%c  %-24s%s\n", job.jobNumber, marker, status, cmdStr));
                 }
                 
-                // Reap completed jobs from the job table
+                // Reap completed jobs from the actual job table so they don't appear next time
                 jobs.removeAll(toRemove);
                 return new String[]{sb.toString(), ""};
 
