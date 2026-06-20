@@ -4,7 +4,10 @@ import java.util.*;
 
 public class Main {
 
+    // "cat" has been removed so it successfully runs as an external command
     private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd");
+    
+    // Maintain the current directory state
     private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
     public static void main(String[] args) throws Exception {
@@ -85,6 +88,8 @@ public class Main {
                     return "";
                 }
                 String targetDir = tokens.get(1);
+                
+                // Handle home directory navigation
                 if (targetDir.equals("~")) {
                     targetDir = System.getenv("HOME");
                     if (targetDir == null) {
@@ -92,6 +97,7 @@ public class Main {
                     }
                 }
                 
+                // Resolve against current directory to handle absolute and relative paths natively
                 Path newPath = currentDir.resolve(targetDir).toAbsolutePath().normalize();
                 if (Files.isDirectory(newPath)) {
                     currentDir = newPath;
@@ -119,54 +125,42 @@ public class Main {
 
                 return target + ": not found\n";
 
-            case "cat":
-                return runCat(tokens.subList(1, tokens.size()));
-
             default:
                 return runExternal(tokens);
         }
     }
 
-    private static String runCat(List<String> files) {
-        StringBuilder result = new StringBuilder();
-
-        for (String file : files) {
-            try {
-                result.append(Files.readString(currentDir.resolve(file)));
-            } catch (IOException e) {
-                System.err.println(
-                        "cat: " + file + ": No such file or directory");
-            }
-        }
-
-        return result.toString();
-    }
-
-    private static String runExternal(List<String> tokens)
-            throws IOException, InterruptedException {
-
+    private static String runExternal(List<String> tokens) throws InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
+        
+        // Ensure external processes execute in our managed directory state
         pb.directory(currentDir.toFile());
 
-        Process process = pb.start();
+        try {
+            Process process = pb.start();
 
-        String stdout;
-        try (InputStream is = process.getInputStream()) {
-            stdout = new String(is.readAllBytes());
+            String stdout;
+            try (InputStream is = process.getInputStream()) {
+                stdout = new String(is.readAllBytes());
+            }
+
+            String stderr;
+            try (InputStream es = process.getErrorStream()) {
+                stderr = new String(es.readAllBytes());
+            }
+
+            process.waitFor();
+
+            if (!stderr.isEmpty()) {
+                System.err.print(stderr);
+            }
+
+            return stdout;
+            
+        } catch (IOException e) {
+            // Gracefully catch exceptions when the user attempts to run a non-existent binary
+            return tokens.get(0) + ": command not found\n";
         }
-
-        String stderr;
-        try (InputStream es = process.getErrorStream()) {
-            stderr = new String(es.readAllBytes());
-        }
-
-        process.waitFor();
-
-        if (!stderr.isEmpty()) {
-            System.err.print(stderr);
-        }
-
-        return stdout;
     }
 
     private static String findExecutable(String command) {
