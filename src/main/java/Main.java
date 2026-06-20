@@ -41,10 +41,7 @@ public class Main {
             switch (command) {
 
                 case "exit":
-                    if (tokens.size() > 1 && tokens.get(1).equals("0")) {
-                        return;
-                    }
-                    break;
+                    return;
 
                 case "echo":
                     handleEcho(tokens);
