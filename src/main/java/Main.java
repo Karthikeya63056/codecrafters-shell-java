@@ -1,5 +1,6 @@
 import java.io.*;
 import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import org.jline.terminal.Attributes;
@@ -94,6 +95,12 @@ public class Main {
                             try {
                                 // Invoke script with argv[1]=commandName, argv[2]=currentWord, argv[3]=previousWord
                                 ProcessBuilder pb = new ProcessBuilder(scriptPath, commandName, currentWord, previousWord);
+                                
+                                // Set COMP_LINE and COMP_POINT environment variables
+                                Map<String, String> env = pb.environment();
+                                env.put("COMP_LINE", current);
+                                env.put("COMP_POINT", String.valueOf(current.getBytes(StandardCharsets.UTF_8).length));
+                                
                                 Process process = pb.start();
                                 
                                 // Read stdout and trim trailing newlines
