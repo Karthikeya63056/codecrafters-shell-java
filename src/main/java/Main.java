@@ -19,6 +19,23 @@ public class Main {
     
     // Track background job IDs
     private static int backgroundJobCounter = 0;
+    
+    // Data structure to track background jobs
+    private static class Job {
+        int jobNumber;
+        long pid;
+        String command;
+        Process process;
+
+        Job(int jobNumber, long pid, String command, Process process) {
+            this.jobNumber = jobNumber;
+            this.pid = pid;
+            this.command = command;
+            this.process = process;
+        }
+    }
+    
+    private static final List<Job> jobs = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
         Terminal terminal = TerminalBuilder.builder().system(true).build();
@@ -539,7 +556,20 @@ public class Main {
                 return new String[]{"", ""};
 
             case "jobs":
-                return new String[]{"", ""};
+                StringBuilder sb = new StringBuilder();
+                Iterator<Job> it = jobs.iterator();
+                while (it.hasNext()) {
+                    Job job = it.next();
+                    // Only list jobs that are still running
+                    if (job.process.isAlive()) {
+                        // Format: [jobNum]+  Running                 commandString
+                        sb.append(String.format("[%d]+  %-24s%s\n", job.jobNumber, "Running", job.command));
+                    } else {
+                        // Clean up finished jobs
+                        it.remove();
+                    }
+                }
+                return new String[]{sb.toString(), ""};
 
             default:
                 return runExternal(tokens, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
@@ -579,6 +609,11 @@ public class Main {
                 backgroundJobCounter++;
                 System.out.println("[" + backgroundJobCounter + "] " + pid);
                 System.out.flush();
+                
+                // Reconstruct command string and store job details
+                String cmdStr = String.join(" ", tokens) + " &";
+                jobs.add(new Job(backgroundJobCounter, pid, cmdStr, process));
+                
                 return new String[]{"", ""};
             }
 
