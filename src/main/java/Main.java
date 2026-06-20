@@ -109,7 +109,7 @@ public class Main {
                             line.append(completionText);
                             consecutiveTabs = 0;
                         } else {
-                            // For now, just ring bell if 0 or >1 matches for arguments
+                            // 0 matches (or >1 matches for now): leave input unchanged and ring bell
                             out.print('\u0007');
                             out.flush();
                             consecutiveTabs = 0;
