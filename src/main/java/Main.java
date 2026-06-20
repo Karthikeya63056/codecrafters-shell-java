@@ -109,27 +109,45 @@ public class Main {
                             line.append(completionText);
                             consecutiveTabs = 0;
                         } else if (matchedFiles.size() > 1) {
-                            if (consecutiveTabs == 1) {
-                                // First TAB: Ring the bell
-                                out.print('\u0007');
-                                out.flush();
-                            } else if (consecutiveTabs >= 2) {
-                                // Subsequent TABs: List matches and redisplay prompt
-                                out.println();
-                                List<String> displayMatches = new ArrayList<>();
-                                for (File f : matchedFiles) {
-                                    if (f.isDirectory()) {
-                                        displayMatches.add(f.getName() + "/");
-                                    } else {
-                                        displayMatches.add(f.getName());
-                                    }
+                            // Calculate Longest Common Prefix (LCP)
+                            String lcp = matchedFiles.get(0).getName();
+                            for (int i = 1; i < matchedFiles.size(); i++) {
+                                String name = matchedFiles.get(i).getName();
+                                while (!name.startsWith(lcp)) {
+                                    lcp = lcp.substring(0, lcp.length() - 1);
+                                    if (lcp.isEmpty()) break;
                                 }
-                                out.print(String.join("  ", displayMatches));
-                                out.println();
-                                out.print("$ ");
-                                out.print(line.toString());
+                            }
+                            
+                            if (lcp.length() > filePrefix.length()) {
+                                // Complete to LCP (no trailing space or slash)
+                                String completionText = lcp.substring(filePrefix.length());
+                                out.print(completionText);
                                 out.flush();
+                                line.append(completionText);
                                 consecutiveTabs = 0;
+                            } else {
+                                // LCP doesn't extend the current prefix
+                                if (consecutiveTabs == 1) {
+                                    out.print('\u0007');
+                                    out.flush();
+                                } else if (consecutiveTabs >= 2) {
+                                    out.println();
+                                    List<String> displayMatches = new ArrayList<>();
+                                    for (File f : matchedFiles) {
+                                        if (f.isDirectory()) {
+                                            displayMatches.add(f.getName() + "/");
+                                        } else {
+                                            displayMatches.add(f.getName());
+                                        }
+                                    }
+                                    out.print(String.join("  ", displayMatches));
+                                    out.println();
+                                    out.print("$ ");
+                                    out.print(line.toString());
+                                    out.flush();
+                                    consecutiveTabs = 0;
+                                }
                             }
                         } else {
                             // 0 matches: leave input unchanged and ring bell
