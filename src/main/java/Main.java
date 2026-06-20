@@ -34,6 +34,7 @@ public class Main {
             StringBuilder line = new StringBuilder();
             int c;
             boolean eof = false;
+            int consecutiveTabs = 0; // Track consecutive TAB presses
 
             while ((c = in.read()) != -1) {
                 if (c == '\r' || c == '\n') {
@@ -49,6 +50,7 @@ public class Main {
                     out.println("^C");
                     out.flush();
                     line.setLength(0);
+                    consecutiveTabs = 0;
                     break;
                 } else if (c == 127 || c == 8) { // Backspace
                     if (line.length() > 0) {
@@ -56,7 +58,9 @@ public class Main {
                         out.print("\b \b");
                         out.flush();
                     }
+                    consecutiveTabs = 0;
                 } else if (c == '\t') { // TAB Autocompletion
+                    consecutiveTabs++;
                     String current = line.toString();
                     
                     // 1. Gather all builtins
@@ -87,6 +91,9 @@ public class Main {
                             matches.add(cand);
                         }
                     }
+                    
+                    // Sort alphabetically for consistent behavior and the double-tab list requirement
+                    Collections.sort(matches);
 
                     // 4. Handle completion based on the number of matches
                     if (matches.size() == 1) {
@@ -95,6 +102,7 @@ public class Main {
                         out.print(completion);
                         out.flush();
                         line.append(completion);
+                        consecutiveTabs = 0;
                     } else if (matches.size() > 1) {
                         // Find longest common prefix
                         String commonPrefix = matches.get(0);
@@ -104,29 +112,47 @@ public class Main {
                                 if (commonPrefix.isEmpty()) break;
                             }
                         }
+                        
                         if (commonPrefix.length() > current.length()) {
+                            // We can still complete more characters
                             String completion = commonPrefix.substring(current.length());
                             out.print(completion);
                             out.flush();
                             line.append(completion);
+                            consecutiveTabs = 0;
                         } else {
-                            out.print('\u0007'); // Ring bell
-                            out.flush();
+                            // No more common characters to complete
+                            if (consecutiveTabs == 1) {
+                                out.print('\u0007'); // Ring bell on first TAB
+                                out.flush();
+                            } else if (consecutiveTabs >= 2) {
+                                // Print all matches on a new line, then restore prompt
+                                out.println();
+                                out.print(String.join("  ", matches));
+                                out.println();
+                                out.print("$ ");
+                                out.print(line.toString());
+                                out.flush();
+                                consecutiveTabs = 0;
+                            }
                         }
                     } else {
-                        out.print('\u0007'); // Ring bell
+                        out.print('\u0007'); // Ring bell if no matches
                         out.flush();
+                        consecutiveTabs = 0;
                     }
                 } else if (c == 27) { // ESC (Ignore Arrow keys etc)
                     int next1 = in.read();
                     if (next1 == '[') {
                         in.read(); // consume direction char
                     }
+                    consecutiveTabs = 0;
                 } else {
-                    // Append and echo the character literally (fixes backslash consumption)
+                    // Append and echo the character literally
                     line.append((char) c);
                     out.print((char) c);
                     out.flush();
+                    consecutiveTabs = 0;
                 }
             }
 
