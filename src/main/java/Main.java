@@ -30,6 +30,8 @@ public class Main {
 
             String stdoutRedirectFile = null;
             String stderrRedirectFile = null;
+            boolean appendStdout = false;
+            boolean appendStderr = false;
             List<String> commandTokens = new ArrayList<>();
 
             for (int i = 0; i < tokens.size(); i++) {
@@ -38,12 +40,34 @@ public class Main {
                 if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < tokens.size()) {
                         stdoutRedirectFile = tokens.get(i + 1);
+                        appendStdout = false;
                         i++; // Skip the filename token
+                    } else {
+                        commandTokens.add(token);
+                    }
+                } else if (token.equals(">>") || token.equals("1>>")) {
+                    if (i + 1 < tokens.size()) {
+                        stdoutRedirectFile = tokens.get(i + 1);
+                        appendStdout = true;
+                        i++; // Skip the filename token
+                    } else {
+                        commandTokens.add(token);
                     }
                 } else if (token.equals("2>")) {
                     if (i + 1 < tokens.size()) {
                         stderrRedirectFile = tokens.get(i + 1);
+                        appendStderr = false;
                         i++; // Skip the filename token
+                    } else {
+                        commandTokens.add(token);
+                    }
+                } else if (token.equals("2>>")) {
+                    if (i + 1 < tokens.size()) {
+                        stderrRedirectFile = tokens.get(i + 1);
+                        appendStderr = true;
+                        i++; // Skip the filename token
+                    } else {
+                        commandTokens.add(token);
                     }
                 } else {
                     commandTokens.add(token);
@@ -60,22 +84,38 @@ public class Main {
 
             // Handle Standard Output
             if (stdoutRedirectFile != null) {
-                Files.writeString(
-                        currentDir.resolve(stdoutRedirectFile),
-                        stdout,
-                        StandardOpenOption.CREATE,
-                        StandardOpenOption.TRUNCATE_EXISTING);
+                if (appendStdout) {
+                    Files.writeString(
+                            currentDir.resolve(stdoutRedirectFile),
+                            stdout,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.APPEND);
+                } else {
+                    Files.writeString(
+                            currentDir.resolve(stdoutRedirectFile),
+                            stdout,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.TRUNCATE_EXISTING);
+                }
             } else {
                 System.out.print(stdout);
             }
 
             // Handle Standard Error
             if (stderrRedirectFile != null) {
-                Files.writeString(
-                        currentDir.resolve(stderrRedirectFile),
-                        stderr,
-                        StandardOpenOption.CREATE,
-                        StandardOpenOption.TRUNCATE_EXISTING);
+                if (appendStderr) {
+                    Files.writeString(
+                            currentDir.resolve(stderrRedirectFile),
+                            stderr,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.APPEND);
+                } else {
+                    Files.writeString(
+                            currentDir.resolve(stderrRedirectFile),
+                            stderr,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.TRUNCATE_EXISTING);
+                }
             } else {
                 System.err.print(stderr);
             }
