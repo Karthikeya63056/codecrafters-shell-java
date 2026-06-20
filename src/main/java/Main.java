@@ -77,9 +77,25 @@ public class Main {
                         
                         if (registeredCompletions.containsKey(commandName)) {
                             String scriptPath = registeredCompletions.get(commandName);
+                            
+                            // argv[2]: The word currently being completed
+                            String currentWord = prefix;
+                            
+                            // argv[3]: The word immediately before the word being completed
+                            String previousWord = "";
+                            String textBeforeCurrent = current.substring(0, lastSpaceIndex);
+                            int prevSpace = textBeforeCurrent.lastIndexOf(' ');
+                            if (prevSpace != -1) {
+                                previousWord = textBeforeCurrent.substring(prevSpace + 1);
+                            } else {
+                                previousWord = textBeforeCurrent;
+                            }
+                            
                             try {
-                                ProcessBuilder pb = new ProcessBuilder(scriptPath);
+                                // Invoke script with argv[1]=commandName, argv[2]=currentWord, argv[3]=previousWord
+                                ProcessBuilder pb = new ProcessBuilder(scriptPath, commandName, currentWord, previousWord);
                                 Process process = pb.start();
+                                
                                 // Read stdout and trim trailing newlines
                                 String stdout = new String(process.getInputStream().readAllBytes()).trim();
                                 process.waitFor();
