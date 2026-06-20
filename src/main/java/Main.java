@@ -8,8 +8,10 @@ import org.jline.terminal.TerminalBuilder;
 
 public class Main {
 
-    // Added "complete" to the set of builtins
     private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd", "complete");
+    
+    // Store registered completions: Command Name -> Completer Script Path
+    private static final Map<String, String> registeredCompletions = new HashMap<>();
     
     // Maintain the current directory state
     private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
@@ -64,8 +66,6 @@ public class Main {
                     consecutiveTabs++;
                     String current = line.toString();
                     
-                    // Extract the text after the last space. 
-                    // This naturally isolates the current argument being typed, regardless of its position.
                     int lastSpaceIndex = current.lastIndexOf(' ');
                     boolean isArgument = (lastSpaceIndex != -1);
                     String prefix = isArgument ? current.substring(lastSpaceIndex + 1) : current;
@@ -100,7 +100,6 @@ public class Main {
                             File matchedFile = matchedFiles.get(0);
                             String completionText = matchedFile.getName().substring(filePrefix.length());
                             
-                            // Append '/' for directories, ' ' for files
                             if (matchedFile.isDirectory()) {
                                 completionText += "/";
                             } else {
@@ -112,7 +111,6 @@ public class Main {
                             line.append(completionText);
                             consecutiveTabs = 0;
                         } else if (matchedFiles.size() > 1) {
-                            // Calculate Longest Common Prefix (LCP)
                             String lcp = matchedFiles.get(0).getName();
                             for (int i = 1; i < matchedFiles.size(); i++) {
                                 String name = matchedFiles.get(i).getName();
@@ -123,14 +121,12 @@ public class Main {
                             }
                             
                             if (lcp.length() > filePrefix.length()) {
-                                // Complete to LCP (no trailing space or slash)
                                 String completionText = lcp.substring(filePrefix.length());
                                 out.print(completionText);
                                 out.flush();
                                 line.append(completionText);
                                 consecutiveTabs = 0;
                             } else {
-                                // LCP doesn't extend the current prefix
                                 if (consecutiveTabs == 1) {
                                     out.print('\u0007');
                                     out.flush();
@@ -153,7 +149,6 @@ public class Main {
                                 }
                             }
                         } else {
-                            // 0 matches: leave input unchanged and ring bell
                             out.print('\u0007');
                             out.flush();
                             consecutiveTabs = 0;
@@ -234,7 +229,6 @@ public class Main {
                     }
                     consecutiveTabs = 0;
                 } else {
-                    // Append and echo the character literally
                     line.append((char) c);
                     out.print((char) c);
                     out.flush();
@@ -266,7 +260,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         stdoutRedirectFile = tokens.get(i + 1);
                         appendStdout = false;
-                        i++; // Skip the filename token
+                        i++;
                     } else {
                         commandTokens.add(token);
                     }
@@ -274,7 +268,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         stdoutRedirectFile = tokens.get(i + 1);
                         appendStdout = true;
-                        i++; // Skip the filename token
+                        i++;
                     } else {
                         commandTokens.add(token);
                     }
@@ -282,7 +276,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         stderrRedirectFile = tokens.get(i + 1);
                         appendStderr = false;
-                        i++; // Skip the filename token
+                        i++;
                     } else {
                         commandTokens.add(token);
                     }
@@ -290,7 +284,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         stderrRedirectFile = tokens.get(i + 1);
                         appendStderr = true;
-                        i++; // Skip the filename token
+                        i++;
                     } else {
                         commandTokens.add(token);
                     }
@@ -307,39 +301,21 @@ public class Main {
             String stdout = output[0];
             String stderr = output[1];
 
-            // Handle Standard Output
             if (stdoutRedirectFile != null) {
                 if (appendStdout) {
-                    Files.writeString(
-                            currentDir.resolve(stdoutRedirectFile),
-                            stdout,
-                            StandardOpenOption.CREATE,
-                            StandardOpenOption.APPEND);
+                    Files.writeString(currentDir.resolve(stdoutRedirectFile), stdout, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
                 } else {
-                    Files.writeString(
-                            currentDir.resolve(stdoutRedirectFile),
-                            stdout,
-                            StandardOpenOption.CREATE,
-                            StandardOpenOption.TRUNCATE_EXISTING);
+                    Files.writeString(currentDir.resolve(stdoutRedirectFile), stdout, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
                 }
             } else {
                 System.out.print(stdout);
             }
 
-            // Handle Standard Error
             if (stderrRedirectFile != null) {
                 if (appendStderr) {
-                    Files.writeString(
-                            currentDir.resolve(stderrRedirectFile),
-                            stderr,
-                            StandardOpenOption.CREATE,
-                            StandardOpenOption.APPEND);
+                    Files.writeString(currentDir.resolve(stderrRedirectFile), stderr, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
                 } else {
-                    Files.writeString(
-                            currentDir.resolve(stderrRedirectFile),
-                            stderr,
-                            StandardOpenOption.CREATE,
-                            StandardOpenOption.TRUNCATE_EXISTING);
+                    Files.writeString(currentDir.resolve(stderrRedirectFile), stderr, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
                 }
             } else {
                 System.err.print(stderr);
@@ -375,7 +351,6 @@ public class Main {
                 }
                 String targetDir = tokens.get(1);
                 
-                // Handle home directory navigation
                 if (targetDir.equals("~")) {
                     targetDir = System.getenv("HOME");
                     if (targetDir == null) {
@@ -383,13 +358,11 @@ public class Main {
                     }
                 }
                 
-                // Resolve against current directory to handle absolute and relative paths natively
                 Path newPath = currentDir.resolve(targetDir).toAbsolutePath().normalize();
                 if (Files.isDirectory(newPath)) {
                     currentDir = newPath;
                     return new String[]{"", ""};
                 } else {
-                    // CD errors are typically routed to standard error
                     return new String[]{"", "cd: " + tokens.get(1) + ": No such file or directory\n"};
                 }
 
@@ -413,14 +386,23 @@ public class Main {
                 return new String[]{target + ": not found\n", ""};
 
             case "complete":
-                // Handle the -p flag: print error message for unregistered commands
-                if (tokens.size() >= 2 && tokens.get(1).equals("-p")) {
-                    if (tokens.size() >= 3) {
-                        String cmdName = tokens.get(2);
+                // Handle -C flag: Register completion
+                if (tokens.size() >= 4 && tokens.get(1).equals("-C")) {
+                    String scriptPath = tokens.get(2);
+                    String cmdName = tokens.get(3);
+                    registeredCompletions.put(cmdName, scriptPath);
+                    return new String[]{"", ""};
+                } 
+                // Handle -p flag: Print completion
+                else if (tokens.size() >= 3 && tokens.get(1).equals("-p")) {
+                    String cmdName = tokens.get(2);
+                    if (registeredCompletions.containsKey(cmdName)) {
+                        String scriptPath = registeredCompletions.get(cmdName);
+                        return new String[]{"complete -C '" + scriptPath + "' " + cmdName + "\n", ""};
+                    } else {
                         return new String[]{"", "complete: " + cmdName + ": no completion specification\n"};
                     }
                 }
-                // No other behavior implemented yet
                 return new String[]{"", ""};
 
             default:
@@ -430,8 +412,6 @@ public class Main {
 
     private static String[] runExternal(List<String> tokens) throws InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
-        
-        // Ensure external processes execute in our managed directory state
         pb.directory(currentDir.toFile());
 
         try {
@@ -452,7 +432,6 @@ public class Main {
             return new String[]{stdout, stderr};
             
         } catch (IOException e) {
-            // Gracefully catch exceptions when the user attempts to run a non-existent binary
             return new String[]{"", tokens.get(0) + ": command not found\n"};
         }
     }
@@ -485,7 +464,6 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // Inside single quotes: everything is literal
             if (inSingleQuotes) {
                 if (c == '\'') {
                     inSingleQuotes = false;
@@ -495,7 +473,6 @@ public class Main {
                 continue;
             }
 
-            // Inside double quotes
             if (inDoubleQuotes) {
                 if (c == '"') {
                     inDoubleQuotes = false;
@@ -503,11 +480,7 @@ public class Main {
                     if (i + 1 < input.length()) {
                         char next = input.charAt(i + 1);
 
-                        if (next == '\\' ||
-                                next == '"' ||
-                                next == '$' ||
-                                next == '`' ||
-                                next == '\n') {
+                        if (next == '\\' || next == '"' || next == '$' || next == '`' || next == '\n') {
                             current.append(next);
                             i++;
                         } else {
@@ -522,22 +495,18 @@ public class Main {
                 continue;
             }
 
-            // Outside quotes
             switch (c) {
                 case '\'':
                     inSingleQuotes = true;
                     break;
-
                 case '"':
                     inDoubleQuotes = true;
                     break;
-
                 case '\\':
                     if (i + 1 < input.length()) {
                         current.append(input.charAt(++i));
                     }
                     break;
-
                 default:
                     if (Character.isWhitespace(c)) {
                         if (current.length() > 0) {
