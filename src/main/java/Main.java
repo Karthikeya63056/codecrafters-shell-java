@@ -9,7 +9,8 @@ import org.jline.terminal.TerminalBuilder;
 
 public class Main {
 
-    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd", "complete");
+    // Added "jobs" to the set of builtins
+    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd", "complete", "jobs");
     
     // Store registered completions: Command Name -> Completer Script Path
     private static final Map<String, String> registeredCompletions = new HashMap<>();
@@ -537,6 +538,10 @@ public class Main {
                         return new String[]{"", ""};
                     }
                 }
+                return new String[]{"", ""};
+
+            case "jobs":
+                // Actual behavior will be implemented in later stages
                 return new String[]{"", ""};
 
             default:
