@@ -9,7 +9,6 @@ import org.jline.terminal.TerminalBuilder;
 
 public class Main {
 
-    // Added "jobs" to the set of builtins
     private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd", "complete", "jobs");
     
     // Store registered completions: Command Name -> Completer Script Path
@@ -17,6 +16,9 @@ public class Main {
     
     // Maintain the current directory state
     private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
+    
+    // Track background job IDs
+    private static int backgroundJobCounter = 0;
 
     public static void main(String[] args) throws Exception {
         Terminal terminal = TerminalBuilder.builder().system(true).build();
@@ -80,10 +82,8 @@ public class Main {
                         if (registeredCompletions.containsKey(commandName)) {
                             String scriptPath = registeredCompletions.get(commandName);
                             
-                            // argv[2]: The word currently being completed
                             String currentWord = prefix;
                             
-                            // argv[3]: The word immediately before the word being completed
                             String previousWord = "";
                             String textBeforeCurrent = current.substring(0, lastSpaceIndex);
                             int prevSpace = textBeforeCurrent.lastIndexOf(' ');
@@ -94,22 +94,18 @@ public class Main {
                             }
                             
                             try {
-                                // Invoke script with argv[1]=commandName, argv[2]=currentWord, argv[3]=previousWord
                                 ProcessBuilder pb = new ProcessBuilder(scriptPath, commandName, currentWord, previousWord);
                                 
-                                // Set COMP_LINE and COMP_POINT environment variables
                                 Map<String, String> env = pb.environment();
                                 env.put("COMP_LINE", current);
                                 env.put("COMP_POINT", String.valueOf(current.getBytes(StandardCharsets.UTF_8).length));
                                 
                                 Process process = pb.start();
                                 
-                                // Read stdout and trim trailing newlines
                                 String stdout = new String(process.getInputStream().readAllBytes()).trim();
                                 process.waitFor();
                                 
                                 if (!stdout.isEmpty()) {
-                                    // Split output by newline to handle multiple candidates
                                     String[] rawCandidates = stdout.split("\n");
                                     List<String> validCandidates = new ArrayList<>();
                                     for (String cand : rawCandidates) {
@@ -134,10 +130,8 @@ public class Main {
                                         line.append(completionText);
                                         consecutiveTabs = 0;
                                     } else if (validCandidates.size() > 1) {
-                                        // Sort alphabetically for multiple candidates
                                         Collections.sort(validCandidates);
                                         
-                                        // Calculate Longest Common Prefix (LCP)
                                         String lcp = validCandidates.get(0);
                                         for (int i = 1; i < validCandidates.size(); i++) {
                                             String cand = validCandidates.get(i);
@@ -148,20 +142,16 @@ public class Main {
                                         }
                                         
                                         if (lcp.startsWith(prefix) && lcp.length() > prefix.length()) {
-                                            // Complete to LCP (no trailing space)
                                             String completionText = lcp.substring(prefix.length());
                                             out.print(completionText);
                                             out.flush();
                                             line.append(completionText);
                                             consecutiveTabs = 0;
                                         } else {
-                                            // LCP doesn't extend the prefix
                                             if (consecutiveTabs == 1) {
-                                                // First TAB: ring bell
                                                 out.print('\u0007');
                                                 out.flush();
                                             } else if (consecutiveTabs >= 2) {
-                                                // Second TAB: display matches and redisplay prompt
                                                 out.println();
                                                 out.print(String.join("  ", validCandidates));
                                                 out.println();
@@ -172,21 +162,17 @@ public class Main {
                                             }
                                         }
                                     } else {
-                                        // No valid candidates after filtering
                                         out.print('\u0007');
                                         out.flush();
                                         consecutiveTabs = 0;
                                     }
                                 } else {
-                                    // Empty output: ring bell and leave input unchanged
                                     out.print('\u0007');
                                     out.flush();
                                     consecutiveTabs = 0;
                                 }
-                                // Skip default completion logic since a completer is registered
                                 continue; 
                             } catch (Exception e) {
-                                // If script execution fails, ring bell and skip default logic
                                 out.print('\u0007');
                                 out.flush();
                                 consecutiveTabs = 0;
@@ -198,7 +184,6 @@ public class Main {
                     List<String> matches = new ArrayList<>();
                     
                     if (isArgument) {
-                        // Filename/Directory completion
                         String dirPath = "";
                         String filePrefix = prefix;
                         int lastSlash = prefix.lastIndexOf('/');
@@ -279,7 +264,6 @@ public class Main {
                             consecutiveTabs = 0;
                         }
                     } else {
-                        // Command completion
                         Set<String> candidates = new HashSet<>(BUILTINS);
                         String pathEnv = System.getenv("PATH");
                         if (pathEnv != null) {
@@ -418,11 +402,26 @@ public class Main {
                 }
             }
 
+            // Check for background execution '&'
+            boolean isBackground = false;
+            if (!commandTokens.isEmpty() && commandTokens.get(commandTokens.size() - 1).equals("&")) {
+                isBackground = true;
+                commandTokens.remove(commandTokens.size() - 1);
+            }
+
             if (commandTokens.isEmpty()) {
                 continue;
             }
 
-            String[] output = executeCommand(commandTokens);
+            String[] output = executeCommand(commandTokens, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
+            
+            // If it was a background job, ProcessBuilder already handled the redirections natively.
+            // We clear the variables here so the main loop doesn't overwrite the files with empty strings.
+            if (isBackground) {
+                stdoutRedirectFile = null;
+                stderrRedirectFile = null;
+            }
+
             String stdout = output[0];
             String stderr = output[1];
 
@@ -448,7 +447,9 @@ public class Main {
         }
     }
 
-    private static String[] executeCommand(List<String> tokens) throws Exception {
+    private static String[] executeCommand(List<String> tokens, boolean isBackground,
+                                           String stdoutRedirectFile, boolean appendStdout,
+                                           String stderrRedirectFile, boolean appendStderr) throws Exception {
         String command = tokens.get(0);
 
         switch (command) {
@@ -514,14 +515,12 @@ public class Main {
                 if (tokens.size() >= 2) {
                     String flag = tokens.get(1);
                     
-                    // Handle -C flag: Register completion
                     if (flag.equals("-C") && tokens.size() >= 4) {
                         String scriptPath = tokens.get(2);
                         String cmdName = tokens.get(3);
                         registeredCompletions.put(cmdName, scriptPath);
                         return new String[]{"", ""};
                     } 
-                    // Handle -p flag: Print completion
                     else if (flag.equals("-p") && tokens.size() >= 3) {
                         String cmdName = tokens.get(2);
                         if (registeredCompletions.containsKey(cmdName)) {
@@ -531,7 +530,6 @@ public class Main {
                             return new String[]{"", "complete: " + cmdName + ": no completion specification\n"};
                         }
                     } 
-                    // Handle -r flag: Remove completion
                     else if (flag.equals("-r") && tokens.size() >= 3) {
                         String cmdName = tokens.get(2);
                         registeredCompletions.remove(cmdName);
@@ -541,20 +539,46 @@ public class Main {
                 return new String[]{"", ""};
 
             case "jobs":
-                // Actual behavior will be implemented in later stages
                 return new String[]{"", ""};
 
             default:
-                return runExternal(tokens);
+                return runExternal(tokens, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
         }
     }
 
-    private static String[] runExternal(List<String> tokens) throws InterruptedException {
+    private static String[] runExternal(List<String> tokens, boolean isBackground,
+                                        String stdoutRedirectFile, boolean appendStdout,
+                                        String stderrRedirectFile, boolean appendStderr) throws InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
         pb.directory(currentDir.toFile());
 
+        if (isBackground) {
+            // For background jobs, we map output natively using ProcessBuilder so we don't block the shell thread
+            if (stdoutRedirectFile != null) {
+                File outFile = currentDir.resolve(stdoutRedirectFile).toFile();
+                pb.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(outFile) : ProcessBuilder.Redirect.to(outFile));
+            } else {
+                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            }
+
+            if (stderrRedirectFile != null) {
+                File errFile = currentDir.resolve(stderrRedirectFile).toFile();
+                pb.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(errFile) : ProcessBuilder.Redirect.to(errFile));
+            } else {
+                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+            }
+        }
+
         try {
             Process process = pb.start();
+
+            if (isBackground) {
+                long pid = process.pid();
+                backgroundJobCounter++;
+                System.out.println("[" + backgroundJobCounter + "] " + pid);
+                System.out.flush();
+                return new String[]{"", ""};
+            }
 
             String stdout;
             try (InputStream is = process.getInputStream()) {
