@@ -58,21 +58,63 @@ public class Main {
                     }
                 } else if (c == '\t') { // TAB Autocompletion
                     String current = line.toString();
-                    String completion = null;
                     
-                    if (current.equals("ec") || current.equals("ech") || current.equals("echo")) {
-                        completion = "echo ".substring(current.length());
-                    } else if (current.equals("ex") || current.equals("exi") || current.equals("exit")) {
-                        completion = "exit ".substring(current.length());
+                    // 1. Gather all builtins
+                    Set<String> candidates = new HashSet<>(BUILTINS);
+                    
+                    // 2. Gather all executable files from PATH
+                    String pathEnv = System.getenv("PATH");
+                    if (pathEnv != null) {
+                        for (String dir : pathEnv.split(File.pathSeparator)) {
+                            File pathDir = new File(dir);
+                            if (pathDir.isDirectory()) {
+                                File[] files = pathDir.listFiles();
+                                if (files != null) {
+                                    for (File f : files) {
+                                        if (f.canExecute() && !f.isDirectory()) {
+                                            candidates.add(f.getName());
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    
-                    if (completion != null) {
+
+                    // 3. Filter candidates that start with the current input
+                    List<String> matches = new ArrayList<>();
+                    for (String cand : candidates) {
+                        if (cand.startsWith(current)) {
+                            matches.add(cand);
+                        }
+                    }
+
+                    // 4. Handle completion based on the number of matches
+                    if (matches.size() == 1) {
+                        String match = matches.get(0);
+                        String completion = match.substring(current.length()) + " ";
                         out.print(completion);
                         out.flush();
                         line.append(completion);
+                    } else if (matches.size() > 1) {
+                        // Find longest common prefix
+                        String commonPrefix = matches.get(0);
+                        for (int i = 1; i < matches.size(); i++) {
+                            while (!matches.get(i).startsWith(commonPrefix)) {
+                                commonPrefix = commonPrefix.substring(0, commonPrefix.length() - 1);
+                                if (commonPrefix.isEmpty()) break;
+                            }
+                        }
+                        if (commonPrefix.length() > current.length()) {
+                            String completion = commonPrefix.substring(current.length());
+                            out.print(completion);
+                            out.flush();
+                            line.append(completion);
+                        } else {
+                            out.print('\u0007'); // Ring bell
+                            out.flush();
+                        }
                     } else {
-                        // Ring the bell for invalid/no completion (\u0007 is the ASCII bell character)
-                        out.print('\u0007');
+                        out.print('\u0007'); // Ring bell
                         out.flush();
                     }
                 } else if (c == 27) { // ESC (Ignore Arrow keys etc)
