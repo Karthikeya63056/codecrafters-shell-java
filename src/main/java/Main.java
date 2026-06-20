@@ -4,7 +4,8 @@ import java.util.*;
 
 public class Main {
 
-    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cat");
+    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cat", "cd");
+    private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
     public static void main(String[] args) throws Exception {
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
@@ -53,7 +54,7 @@ public class Main {
 
             if (redirectFile != null) {
                 Files.writeString(
-                        Path.of(redirectFile),
+                        currentDir.resolve(redirectFile),
                         output,
                         StandardOpenOption.CREATE,
                         StandardOpenOption.TRUNCATE_EXISTING);
@@ -77,7 +78,27 @@ public class Main {
                 return String.join(" ", tokens.subList(1, tokens.size())) + "\n";
 
             case "pwd":
-                return System.getProperty("user.dir") + "\n";
+                return currentDir.toString() + "\n";
+
+            case "cd":
+                if (tokens.size() < 2) {
+                    return "";
+                }
+                String targetDir = tokens.get(1);
+                if (targetDir.equals("~")) {
+                    targetDir = System.getenv("HOME");
+                    if (targetDir == null) {
+                        targetDir = System.getProperty("user.home");
+                    }
+                }
+                
+                Path newPath = currentDir.resolve(targetDir).toAbsolutePath().normalize();
+                if (Files.isDirectory(newPath)) {
+                    currentDir = newPath;
+                } else {
+                    return "cd: " + tokens.get(1) + ": No such file or directory\n";
+                }
+                return "";
 
             case "type":
                 if (tokens.size() < 2) {
@@ -111,7 +132,7 @@ public class Main {
 
         for (String file : files) {
             try {
-                result.append(Files.readString(Path.of(file)));
+                result.append(Files.readString(currentDir.resolve(file)));
             } catch (IOException e) {
                 System.err.println(
                         "cat: " + file + ": No such file or directory");
@@ -125,6 +146,7 @@ public class Main {
             throws IOException, InterruptedException {
 
         ProcessBuilder pb = new ProcessBuilder(tokens);
+        pb.directory(currentDir.toFile());
 
         Process process = pb.start();
 
