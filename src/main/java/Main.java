@@ -7,11 +7,20 @@ public class Main {
     private static Path currentDirectory =
             Paths.get(System.getProperty("user.dir"));
 
+    private static final Set<String> BUILTINS = Set.of(
+            "echo",
+            "exit",
+            "type",
+            "pwd",
+            "cd"
+    );
+
     public static void main(String[] args) throws Exception {
 
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
+
             System.out.print("$ ");
             System.out.flush();
 
@@ -38,13 +47,7 @@ public class Main {
                     break;
 
                 case "echo":
-                    for (int i = 1; i < tokens.size(); i++) {
-                        if (i > 1) {
-                            System.out.print(" ");
-                        }
-                        System.out.print(tokens.get(i));
-                    }
-                    System.out.println();
+                    handleEcho(tokens);
                     break;
 
                 case "pwd":
@@ -66,7 +69,22 @@ public class Main {
         }
     }
 
+    private static void handleEcho(List<String> tokens) {
+
+        for (int i = 1; i < tokens.size(); i++) {
+
+            if (i > 1) {
+                System.out.print(" ");
+            }
+
+            System.out.print(tokens.get(i));
+        }
+
+        System.out.println();
+    }
+
     private static void handleCd(List<String> tokens) {
+
         if (tokens.size() < 2) {
             return;
         }
@@ -88,26 +106,21 @@ public class Main {
         if (Files.exists(newPath) && Files.isDirectory(newPath)) {
             currentDirectory = newPath;
         } else {
-            System.out.println("cd: " + target + ": No such file or directory");
+            System.out.println(
+                    "cd: " + target + ": No such file or directory"
+            );
         }
     }
 
     private static void handleType(List<String> tokens) {
+
         if (tokens.size() < 2) {
             return;
         }
 
         String cmd = tokens.get(1);
 
-        Set<String> builtins = Set.of(
-                "echo",
-                "exit",
-                "type",
-                "pwd",
-                "cd"
-        );
-
-        if (builtins.contains(cmd)) {
+        if (BUILTINS.contains(cmd)) {
             System.out.println(cmd + " is a shell builtin");
             return;
         }
@@ -115,12 +128,15 @@ public class Main {
         String pathEnv = System.getenv("PATH");
 
         if (pathEnv != null) {
+
             for (String dir : pathEnv.split(":")) {
+
                 Path executable = Paths.get(dir, cmd);
 
                 if (Files.exists(executable)
                         && Files.isRegularFile(executable)
                         && Files.isExecutable(executable)) {
+
                     System.out.println(cmd + " is " + executable);
                     return;
                 }
@@ -131,22 +147,18 @@ public class Main {
     }
 
     private static void runExternalCommand(List<String> tokens) {
+
         try {
+
             ProcessBuilder pb = new ProcessBuilder(tokens);
+
             pb.directory(currentDirectory.toFile());
+            pb.redirectErrorStream(true);
 
             Process process = pb.start();
 
-            try (BufferedReader reader =
-                         new BufferedReader(
-                                 new InputStreamReader(
-                                         process.getInputStream()))) {
-
-                String line;
-
-                while ((line = reader.readLine()) != null) {
-                    System.out.println(line);
-                }
+            try (InputStream in = process.getInputStream()) {
+                in.transferTo(System.out);
             }
 
             process.waitFor();
@@ -156,16 +168,9 @@ public class Main {
         }
     }
 
-    /**
-     * Supports:
-     * - single quotes
-     * - double quotes
-     * - quoted/unquoted concatenation
-     * - whitespace preservation inside quotes
-     */
     private static List<String> parseCommand(String input) {
 
-        List<String> result = new ArrayList<>();
+        List<String> tokens = new ArrayList<>();
 
         StringBuilder current = new StringBuilder();
 
@@ -177,43 +182,49 @@ public class Main {
             char c = input.charAt(i);
 
             if (inSingleQuote) {
+
                 if (c == '\'') {
                     inSingleQuote = false;
                 } else {
                     current.append(c);
                 }
+
                 continue;
             }
 
             if (inDoubleQuote) {
+
                 if (c == '"') {
                     inDoubleQuote = false;
                 } else {
                     current.append(c);
                 }
+
                 continue;
             }
 
             if (c == '\'') {
                 inSingleQuote = true;
-            } else if (c == '"') {
+            }
+            else if (c == '"') {
                 inDoubleQuote = true;
-            } else if (Character.isWhitespace(c)) {
+            }
+            else if (Character.isWhitespace(c)) {
 
                 if (current.length() > 0) {
-                    result.add(current.toString());
+                    tokens.add(current.toString());
                     current.setLength(0);
                 }
-
-            } else {
+            }
+            else {
                 current.append(c);
             }
         }
 
         if (current.length() > 0) {
-            result.add(current.toString());
+            tokens.add(current.toString());
         }
 
-        return result;
+        return tokens;
     }
 }
