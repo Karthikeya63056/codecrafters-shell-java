@@ -4,7 +4,7 @@ import java.util.*;
 
 public class Main {
 
-    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cat", "cd");
+    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd");
     private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
     public static void main(String[] args) throws Exception {
