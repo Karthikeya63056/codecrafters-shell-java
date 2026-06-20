@@ -70,6 +70,43 @@ public class Main {
                     boolean isArgument = (lastSpaceIndex != -1);
                     String prefix = isArgument ? current.substring(lastSpaceIndex + 1) : current;
                     
+                    // Check for registered completer script
+                    if (isArgument) {
+                        int firstSpace = current.indexOf(' ');
+                        String commandName = current.substring(0, firstSpace);
+                        
+                        if (registeredCompletions.containsKey(commandName)) {
+                            String scriptPath = registeredCompletions.get(commandName);
+                            try {
+                                ProcessBuilder pb = new ProcessBuilder(scriptPath);
+                                Process process = pb.start();
+                                // Read stdout and trim trailing newlines
+                                String stdout = new String(process.getInputStream().readAllBytes()).trim();
+                                process.waitFor();
+                                
+                                if (!stdout.isEmpty()) {
+                                    // For this stage, the script outputs exactly one line (the candidate)
+                                    String candidate = stdout;
+                                    String completionText = "";
+                                    
+                                    if (candidate.startsWith(prefix)) {
+                                        completionText = candidate.substring(prefix.length()) + " ";
+                                    } else {
+                                        completionText = candidate + " ";
+                                    }
+                                    
+                                    out.print(completionText);
+                                    out.flush();
+                                    line.append(completionText);
+                                    consecutiveTabs = 0;
+                                    continue; // Skip default completion logic
+                                }
+                            } catch (Exception e) {
+                                // If script execution fails, fall through to default completion
+                            }
+                        }
+                    }
+                    
                     List<String> matches = new ArrayList<>();
                     
                     if (isArgument) {
