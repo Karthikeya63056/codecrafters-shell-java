@@ -6,6 +6,7 @@ import org.jline.reader.EndOfFileException;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 import org.jline.reader.UserInterruptException;
+import org.jline.reader.impl.DefaultParser;
 import org.jline.reader.impl.completer.StringsCompleter;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
@@ -18,24 +19,28 @@ public class Main {
     private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
     public static void main(String[] args) throws Exception {
-        // Initialize JLine Terminal and LineReader
         Terminal terminal = TerminalBuilder.builder().system(true).build();
+        
+        // Configure JLine's parser to NOT treat backslashes as escape characters
+        DefaultParser parser = new DefaultParser();
+        parser.setEscapeChars(new char[]{}); 
+
         LineReader reader = LineReaderBuilder.builder()
                 .terminal(terminal)
-                // StringsCompleter automatically matches prefixes and appends a trailing space
+                .parser(parser)
                 .completer(new StringsCompleter("echo", "exit"))
                 .build();
+
+        // Unbind the backslash key from JLine's "quoted-insert" function so it passes through literally
+        reader.getKeyMaps().get(LineReader.MAIN).unbind(new String(new char[]{'\\'}));
 
         while (true) {
             String line;
             try {
-                // Read line with prompt. JLine handles history, line editing, and TAB completion here.
                 line = reader.readLine("$ ");
             } catch (UserInterruptException e) {
-                // Ignore Ctrl+C
                 continue;
             } catch (EndOfFileException e) {
-                // Exit on Ctrl+D
                 break;
             }
 
