@@ -104,7 +104,7 @@ public class Main {
                         line.append(completion);
                         consecutiveTabs = 0;
                     } else if (matches.size() > 1) {
-                        // Find longest common prefix
+                        // Find longest common prefix (LCP)
                         String commonPrefix = matches.get(0);
                         for (int i = 1; i < matches.size(); i++) {
                             while (!matches.get(i).startsWith(commonPrefix)) {
