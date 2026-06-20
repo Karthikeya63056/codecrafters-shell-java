@@ -4,7 +4,6 @@ import java.util.*;
 
 public class Main {
 
-    // "cat" has been removed so it successfully runs as an external command
     private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd");
     
     // Maintain the current directory state
@@ -29,7 +28,8 @@ public class Main {
 
             List<String> tokens = tokenize(line);
 
-            String redirectFile = null;
+            String stdoutRedirectFile = null;
+            String stderrRedirectFile = null;
             List<String> commandTokens = new ArrayList<>();
 
             for (int i = 0; i < tokens.size(); i++) {
@@ -37,37 +37,52 @@ public class Main {
 
                 if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < tokens.size()) {
-                        redirectFile = tokens.get(i + 1);
+                        stdoutRedirectFile = tokens.get(i + 1);
+                        i++; // Skip the filename token
                     }
-                    break;
+                } else if (token.equals("2>")) {
+                    if (i + 1 < tokens.size()) {
+                        stderrRedirectFile = tokens.get(i + 1);
+                        i++; // Skip the filename token
+                    }
+                } else {
+                    commandTokens.add(token);
                 }
-
-                commandTokens.add(token);
             }
 
             if (commandTokens.isEmpty()) {
                 continue;
             }
 
-            String output = executeCommand(commandTokens);
+            String[] output = executeCommand(commandTokens);
+            String stdout = output[0];
+            String stderr = output[1];
 
-            if (output == null) {
-                continue;
-            }
-
-            if (redirectFile != null) {
+            // Handle Standard Output
+            if (stdoutRedirectFile != null) {
                 Files.writeString(
-                        currentDir.resolve(redirectFile),
-                        output,
+                        currentDir.resolve(stdoutRedirectFile),
+                        stdout,
                         StandardOpenOption.CREATE,
                         StandardOpenOption.TRUNCATE_EXISTING);
             } else {
-                System.out.print(output);
+                System.out.print(stdout);
+            }
+
+            // Handle Standard Error
+            if (stderrRedirectFile != null) {
+                Files.writeString(
+                        currentDir.resolve(stderrRedirectFile),
+                        stderr,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING);
+            } else {
+                System.err.print(stderr);
             }
         }
     }
 
-    private static String executeCommand(List<String> tokens) throws Exception {
+    private static String[] executeCommand(List<String> tokens) throws Exception {
         String command = tokens.get(0);
 
         switch (command) {
@@ -81,17 +96,17 @@ public class Main {
                 } else {
                     System.exit(0);
                 }
-                return "";
+                return new String[]{"", ""};
 
             case "echo":
-                return String.join(" ", tokens.subList(1, tokens.size())) + "\n";
+                return new String[]{String.join(" ", tokens.subList(1, tokens.size())) + "\n", ""};
 
             case "pwd":
-                return currentDir.toString() + "\n";
+                return new String[]{currentDir.toString() + "\n", ""};
 
             case "cd":
                 if (tokens.size() < 2) {
-                    return "";
+                    return new String[]{"", ""};
                 }
                 String targetDir = tokens.get(1);
                 
@@ -107,36 +122,37 @@ public class Main {
                 Path newPath = currentDir.resolve(targetDir).toAbsolutePath().normalize();
                 if (Files.isDirectory(newPath)) {
                     currentDir = newPath;
+                    return new String[]{"", ""};
                 } else {
-                    return "cd: " + tokens.get(1) + ": No such file or directory\n";
+                    // CD errors are typically routed to standard error
+                    return new String[]{"", "cd: " + tokens.get(1) + ": No such file or directory\n"};
                 }
-                return "";
 
             case "type":
                 if (tokens.size() < 2) {
-                    return "";
+                    return new String[]{"", ""};
                 }
 
                 String target = tokens.get(1);
 
                 if (BUILTINS.contains(target)) {
-                    return target + " is a shell builtin\n";
+                    return new String[]{target + " is a shell builtin\n", ""};
                 }
 
                 String path = findExecutable(target);
 
                 if (path != null) {
-                    return target + " is " + path + "\n";
+                    return new String[]{target + " is " + path + "\n", ""};
                 }
 
-                return target + ": not found\n";
+                return new String[]{target + ": not found\n", ""};
 
             default:
                 return runExternal(tokens);
         }
     }
 
-    private static String runExternal(List<String> tokens) throws InterruptedException {
+    private static String[] runExternal(List<String> tokens) throws InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
         
         // Ensure external processes execute in our managed directory state
@@ -157,15 +173,11 @@ public class Main {
 
             process.waitFor();
 
-            if (!stderr.isEmpty()) {
-                System.err.print(stderr);
-            }
-
-            return stdout;
+            return new String[]{stdout, stderr};
             
         } catch (IOException e) {
             // Gracefully catch exceptions when the user attempts to run a non-existent binary
-            return tokens.get(0) + ": command not found\n";
+            return new String[]{"", tokens.get(0) + ": command not found\n"};
         }
     }
 
