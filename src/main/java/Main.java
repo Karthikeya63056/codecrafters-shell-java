@@ -556,18 +556,37 @@ public class Main {
                 return new String[]{"", ""};
 
             case "jobs":
-                StringBuilder sb = new StringBuilder();
+                List<Job> activeJobs = new ArrayList<>();
                 Iterator<Job> it = jobs.iterator();
                 while (it.hasNext()) {
                     Job job = it.next();
                     // Only list jobs that are still running
                     if (job.process.isAlive()) {
-                        // Format: [jobNum]+  Running                 commandString
-                        sb.append(String.format("[%d]+  %-24s%s\n", job.jobNumber, "Running", job.command));
+                        activeJobs.add(job);
                     } else {
                         // Clean up finished jobs
                         it.remove();
                     }
+                }
+                
+                // Sort by job number to ensure correct sequential order
+                activeJobs.sort(Comparator.comparingInt(j -> j.jobNumber));
+                int size = activeJobs.size();
+                StringBuilder sb = new StringBuilder();
+                
+                for (int i = 0; i < size; i++) {
+                    Job job = activeJobs.get(i);
+                    char marker = ' ';
+                    
+                    // The most recent job gets '+', the second most recent gets '-'
+                    if (i == size - 1) {
+                        marker = '+';
+                    } else if (i == size - 2) {
+                        marker = '-';
+                    }
+                    
+                    // Format: [jobNum]<marker>  <Status padded to 24 chars><commandString>
+                    sb.append(String.format("[%d]%c  %-24s%s\n", job.jobNumber, marker, "Running", job.command));
                 }
                 return new String[]{sb.toString(), ""};
 
