@@ -9,6 +9,10 @@ public class Main {
     private static File findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
 
+        if (pathEnv == null) {
+            return null;
+        }
+
         for (String dir : pathEnv.split(File.pathSeparator)) {
             File file = new File(dir, command);
 
@@ -23,22 +27,40 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        Set<String> builtins = Set.of("echo", "exit", "type");
+        Set<String> builtins = Set.of(
+                "echo",
+                "exit",
+                "type",
+                "pwd"
+        );
 
         while (true) {
             System.out.print("$ ");
 
-            String input = scanner.nextLine();
+            String input = scanner.nextLine().trim();
 
+            if (input.isEmpty()) {
+                continue;
+            }
+
+            // exit builtin
             if (input.equals("exit")) {
                 break;
             }
 
+            // echo builtin
             if (input.startsWith("echo ")) {
                 System.out.println(input.substring(5));
                 continue;
             }
 
+            // pwd builtin
+            if (input.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+                continue;
+            }
+
+            // type builtin
             if (input.startsWith("type ")) {
                 String command = input.substring(5);
 
@@ -48,7 +70,9 @@ public class Main {
                     File executable = findExecutable(command);
 
                     if (executable != null) {
-                        System.out.println(command + " is " + executable.getAbsolutePath());
+                        System.out.println(
+                                command + " is " + executable.getAbsolutePath()
+                        );
                     } else {
                         System.out.println(command + ": not found");
                     }
@@ -58,21 +82,26 @@ public class Main {
             }
 
             // External command execution
-            String[] parts = input.split(" ");
+            String[] parts = input.split("\\s+");
+            String command = parts[0];
 
-            File executable = findExecutable(parts[0]);
+            File executable = findExecutable(command);
 
             if (executable != null) {
                 List<String> commandLine = Arrays.asList(parts);
 
-                ProcessBuilder pb = new ProcessBuilder(commandLine);
-                pb.inheritIO();
+                ProcessBuilder processBuilder =
+                        new ProcessBuilder(commandLine);
 
-                Process process = pb.start();
+                processBuilder.inheritIO();
+
+                Process process = processBuilder.start();
                 process.waitFor();
             } else {
-                System.out.println(parts[0] + ": command not found");
+                System.out.println(command + ": command not found");
             }
         }
+
+        scanner.close();
     }
 }
