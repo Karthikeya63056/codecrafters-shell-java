@@ -8,7 +8,8 @@ import org.jline.terminal.TerminalBuilder;
 
 public class Main {
 
-    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd");
+    // Added "complete" to the set of builtins
+    private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd", "complete");
     
     // Maintain the current directory state
     private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
@@ -63,6 +64,8 @@ public class Main {
                     consecutiveTabs++;
                     String current = line.toString();
                     
+                    // Extract the text after the last space. 
+                    // This naturally isolates the current argument being typed, regardless of its position.
                     int lastSpaceIndex = current.lastIndexOf(' ');
                     boolean isArgument = (lastSpaceIndex != -1);
                     String prefix = isArgument ? current.substring(lastSpaceIndex + 1) : current;
@@ -408,6 +411,10 @@ public class Main {
                 }
 
                 return new String[]{target + ": not found\n", ""};
+
+            case "complete":
+                // Actual behavior will be implemented in later stages
+                return new String[]{"", ""};
 
             default:
                 return runExternal(tokens);
