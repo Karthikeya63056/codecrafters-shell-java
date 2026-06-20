@@ -2,12 +2,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 
-import org.jline.reader.EndOfFileException;
-import org.jline.reader.LineReader;
-import org.jline.reader.LineReaderBuilder;
-import org.jline.reader.UserInterruptException;
-import org.jline.reader.impl.DefaultParser;
-import org.jline.reader.impl.completer.StringsCompleter;
+import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 
@@ -21,43 +16,82 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Terminal terminal = TerminalBuilder.builder().system(true).build();
         
-        // Create a custom parser that does NOT treat backslashes as escape characters
-        DefaultParser parser = new DefaultParser() {
-            @Override
-            public boolean isEscapeChar(char ch) {
-                return false;
-            }
-        };
+        // Put terminal in raw mode to handle TAB and backslashes manually without JLine interfering
+        Attributes attr = terminal.getAttributes();
+        attr.setLocalFlag(Attributes.LocalFlag.ECHO, false);
+        attr.setLocalFlag(Attributes.LocalFlag.ICANON, false);
+        attr.setControlChar(Attributes.ControlChar.VMIN, 1);
+        attr.setControlChar(Attributes.ControlChar.VTIME, 0);
+        terminal.setAttributes(attr);
 
-        LineReader reader = LineReaderBuilder.builder()
-                .terminal(terminal)
-                .parser(parser)
-                .completer(new StringsCompleter("echo", "exit"))
-                .build();
-
-        // Unbind the backslash key from JLine's "quoted-insert" function just to be safe
-        reader.getKeyMaps().get(LineReader.MAIN).unbind(new String(new char[]{'\\'}));
+        Reader in = terminal.reader();
+        PrintWriter out = terminal.writer();
 
         while (true) {
-            String line;
-            try {
-                line = reader.readLine("$ ");
-            } catch (UserInterruptException e) {
-                continue;
-            } catch (EndOfFileException e) {
+            out.print("$ ");
+            out.flush();
+
+            StringBuilder line = new StringBuilder();
+            int c;
+            boolean eof = false;
+
+            while ((c = in.read()) != -1) {
+                if (c == '\r' || c == '\n') {
+                    out.println();
+                    out.flush();
+                    break;
+                } else if (c == 4) { // Ctrl+D
+                    if (line.length() == 0) {
+                        eof = true;
+                        break;
+                    }
+                } else if (c == 3) { // Ctrl+C
+                    out.println("^C");
+                    out.flush();
+                    line.setLength(0);
+                    break;
+                } else if (c == 127 || c == 8) { // Backspace
+                    if (line.length() > 0) {
+                        line.deleteCharAt(line.length() - 1);
+                        out.print("\b \b");
+                        out.flush();
+                    }
+                } else if (c == '\t') { // TAB Autocompletion
+                    String current = line.toString();
+                    String completion = null;
+                    if (current.equals("ec") || current.equals("ech")) {
+                        completion = "echo ".substring(current.length());
+                    } else if (current.equals("ex") || current.equals("exi")) {
+                        completion = "exit ".substring(current.length());
+                    }
+                    if (completion != null) {
+                        out.print(completion);
+                        out.flush();
+                        line.append(completion);
+                    }
+                } else if (c == 27) { // ESC (Ignore Arrow keys etc)
+                    int next1 = in.read();
+                    if (next1 == '[') {
+                        in.read(); // consume direction char
+                    }
+                } else {
+                    // Append and echo the character literally (fixes backslash consumption)
+                    line.append((char) c);
+                    out.print((char) c);
+                    out.flush();
+                }
+            }
+
+            if (eof || c == -1) {
                 break;
             }
 
-            if (line == null) {
-                break;
-            }
-
-            line = line.trim();
-            if (line.isEmpty()) {
+            String lineStr = line.toString().trim();
+            if (lineStr.isEmpty()) {
                 continue;
             }
 
-            List<String> tokens = tokenize(line);
+            List<String> tokens = tokenize(lineStr);
 
             String stdoutRedirectFile = null;
             String stderrRedirectFile = null;
