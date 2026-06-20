@@ -9,6 +9,10 @@ public class Main {
 
             String input = scanner.nextLine();
 
+            if (input.equals("exit")) {
+                break; // terminate the shell
+            }
+
             System.out.println(input + ": command not found");
         }
     }
