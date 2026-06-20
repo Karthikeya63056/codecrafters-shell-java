@@ -36,10 +36,14 @@ public class Main {
         );
 
         File currentDirectory =
-                new File(System.getProperty("user.dir"));
+                new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
             System.out.print("$ ");
+
+            if (!scanner.hasNextLine()) {
+                break;
+            }
 
             String input = scanner.nextLine().trim();
 
@@ -48,7 +52,7 @@ public class Main {
             }
 
             // exit
-            if (input.equals("exit")) {
+            if (input.equals("exit 0") || input.equals("exit")) {
                 break;
             }
 
@@ -68,13 +72,20 @@ public class Main {
             if (input.startsWith("cd ")) {
                 String path = input.substring(3).trim();
 
-                File targetDirectory = new File(path);
+                File targetDirectory;
+
+                if (new File(path).isAbsolute()) {
+                    targetDirectory = new File(path);
+                } else {
+                    targetDirectory = new File(currentDirectory, path);
+                }
+
+                targetDirectory = targetDirectory.getCanonicalFile();
 
                 if (targetDirectory.exists()
                         && targetDirectory.isDirectory()) {
 
-                    currentDirectory =
-                            targetDirectory.getCanonicalFile();
+                    currentDirectory = targetDirectory;
 
                 } else {
                     System.out.println(
@@ -128,9 +139,7 @@ public class Main {
                 Process process = processBuilder.start();
                 process.waitFor();
             } else {
-                System.out.println(
-                        command + ": command not found"
-                );
+                System.out.println(command + ": command not found");
             }
         }
 
