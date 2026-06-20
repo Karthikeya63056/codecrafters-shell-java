@@ -70,12 +70,22 @@ public class Main {
                     List<String> matches = new ArrayList<>();
                     
                     if (isArgument) {
-                        // Filename completion in current directory
-                        File[] files = currentDir.toFile().listFiles();
+                        // Filename completion
+                        String dirPath = "";
+                        String filePrefix = prefix;
+                        int lastSlash = prefix.lastIndexOf('/');
+                        
+                        if (lastSlash != -1) {
+                            dirPath = prefix.substring(0, lastSlash + 1);
+                            filePrefix = prefix.substring(lastSlash + 1);
+                        }
+                        
+                        File searchDir = currentDir.resolve(dirPath).toFile();
+                        File[] files = searchDir.listFiles();
                         if (files != null) {
                             for (File f : files) {
-                                if (f.getName().startsWith(prefix)) {
-                                    matches.add(f.getName());
+                                if (f.getName().startsWith(filePrefix)) {
+                                    matches.add(dirPath + f.getName());
                                 }
                             }
                         }
