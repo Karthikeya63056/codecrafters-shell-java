@@ -21,9 +21,13 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Terminal terminal = TerminalBuilder.builder().system(true).build();
         
-        // Configure JLine's parser to NOT treat backslashes as escape characters
-        DefaultParser parser = new DefaultParser();
-        parser.setEscapeChars(new char[]{}); 
+        // Create a custom parser that does NOT treat backslashes as escape characters
+        DefaultParser parser = new DefaultParser() {
+            @Override
+            public boolean isEscapeChar(char ch) {
+                return false;
+            }
+        };
 
         LineReader reader = LineReaderBuilder.builder()
                 .terminal(terminal)
@@ -31,7 +35,7 @@ public class Main {
                 .completer(new StringsCompleter("echo", "exit"))
                 .build();
 
-        // Unbind the backslash key from JLine's "quoted-insert" function so it passes through literally
+        // Unbind the backslash key from JLine's "quoted-insert" function just to be safe
         reader.getKeyMaps().get(LineReader.MAIN).unbind(new String(new char[]{'\\'}));
 
         while (true) {
