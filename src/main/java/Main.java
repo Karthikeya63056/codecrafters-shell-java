@@ -345,7 +345,30 @@ public class Main {
 
             if (commandTokens.isEmpty()) continue;
 
-            String[] output = executeCommand(commandTokens, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
+            List<List<String>> pipelineCommands = new ArrayList<>();
+            List<String> currentCmd = new ArrayList<>();
+            boolean hasPipe = false;
+            for (String token : commandTokens) {
+                if (token.equals("|")) {
+                    if (!currentCmd.isEmpty()) {
+                        pipelineCommands.add(currentCmd);
+                        currentCmd = new ArrayList<>();
+                    }
+                    hasPipe = true;
+                } else {
+                    currentCmd.add(token);
+                }
+            }
+            if (!currentCmd.isEmpty()) {
+                pipelineCommands.add(currentCmd);
+            }
+
+            String[] output;
+            if (hasPipe) {
+                output = runPipeline(pipelineCommands, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
+            } else {
+                output = executeCommand(pipelineCommands.get(0), isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
+            }
             
             if (isBackground) {
                 stdoutRedirectFile = null;
@@ -399,14 +422,17 @@ public class Main {
     private static String[] executeCommand(List<String> tokens, boolean isBackground,
                                            String stdoutRedirectFile, boolean appendStdout,
                                            String stderrRedirectFile, boolean appendStderr) throws Exception {
-        
-        int pipeIndex = tokens.indexOf("|");
-        if (pipeIndex != -1) {
-            return runPipeline(tokens, pipeIndex, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
-        }
-
         String command = tokens.get(0);
 
+        if (BUILTINS.contains(command)) {
+            return executeBuiltin(tokens);
+        }
+
+        return runExternal(tokens, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
+    }
+
+    private static String[] executeBuiltin(List<String> tokens) throws Exception {
+        String command = tokens.get(0);
         switch (command) {
             case "exit":
                 if (tokens.size() > 1) {
@@ -466,19 +492,17 @@ public class Main {
                 }
                 jobs.removeAll(toRemove);
                 return new String[]{sb.toString(), ""};
-            default: return runExternal(tokens, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
+            default:
+                return new String[]{"", ""};
         }
     }
 
-    private static String[] runPipeline(List<String> tokens, int pipeIndex, boolean isBackground,
+    private static String[] runPipeline(List<List<String>> commands, boolean isBackground,
                                         String stdoutRedirectFile, boolean appendStdout,
                                         String stderrRedirectFile, boolean appendStderr) throws Exception {
-        List<String> leftTokens = tokens.subList(0, pipeIndex);
-        List<String> rightTokens = tokens.subList(pipeIndex + 1, tokens.size());
-
         if (isBackground) {
             Thread t = new Thread(() -> {
-                try { runPipelineInternal(leftTokens, rightTokens, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr); } 
+                try { runPipelineInternal(commands, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr); } 
                 catch (Exception e) { e.printStackTrace(); }
             });
             t.start();
@@ -488,7 +512,13 @@ public class Main {
             long pid = t.getId();
             System.out.println("[" + nextJobNumber + "] " + pid);
             System.out.flush();
-            String cmdStr = String.join(" ", tokens) + " &";
+            
+            StringBuilder cmdSb = new StringBuilder();
+            for (int i = 0; i < commands.size(); i++) {
+                cmdSb.append(String.join(" ", commands.get(i)));
+                if (i < commands.size() - 1) cmdSb.append(" | ");
+            }
+            String cmdStr = cmdSb.toString() + " &";
             
             jobs.add(new Job(nextJobNumber, pid, cmdStr, new Process() {
                 public OutputStream getOutputStream() { return null; }
@@ -503,14 +533,20 @@ public class Main {
             return new String[]{"", ""};
         }
 
-        return runPipelineInternal(leftTokens, rightTokens, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
+        return runPipelineInternal(commands, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
     }
 
-    private static String[] runPipelineInternal(List<String> leftTokens, List<String> rightTokens, 
+    private static String[] runPipelineInternal(List<List<String>> commands, 
                                                 String stdoutRedirectFile, boolean appendStdout,
                                                 String stderrRedirectFile, boolean appendStderr) throws Exception {
-        boolean leftIsBuiltin = BUILTINS.contains(leftTokens.get(0));
-        boolean rightIsBuiltin = BUILTINS.contains(rightTokens.get(0));
+        int n = commands.size();
+        boolean allExternal = true;
+        for (List<String> cmd : commands) {
+            if (BUILTINS.contains(cmd.get(0))) {
+                allExternal = false;
+                break;
+            }
+        }
 
         ProcessBuilder.Redirect outRedirect = ProcessBuilder.Redirect.INHERIT;
         if (stdoutRedirectFile != null) {
@@ -524,66 +560,120 @@ public class Main {
             errRedirect = appendStderr ? ProcessBuilder.Redirect.appendTo(errFile) : ProcessBuilder.Redirect.to(errFile);
         }
 
-        if (!leftIsBuiltin && !rightIsBuiltin) {
-            ProcessBuilder pb1 = new ProcessBuilder(leftTokens).directory(currentDir.toFile());
-            ProcessBuilder pb2 = new ProcessBuilder(rightTokens).directory(currentDir.toFile());
-            pb1.redirectOutput(ProcessBuilder.Redirect.PIPE);
-            pb1.redirectError(errRedirect);
-            pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
-            pb2.redirectOutput(outRedirect);
-            pb2.redirectError(errRedirect);
-            List<Process> processes = ProcessBuilder.startPipeline(Arrays.asList(pb1, pb2));
-            processes.get(0).waitFor();
-            processes.get(1).waitFor();
+        if (allExternal) {
+            List<ProcessBuilder> pbs = new ArrayList<>();
+            for (List<String> cmd : commands) {
+                pbs.add(new ProcessBuilder(cmd).directory(currentDir.toFile()));
+            }
+            for (int i = 0; i < n; i++) {
+                pbs.get(i).redirectError(errRedirect);
+            }
+            pbs.get(n - 1).redirectOutput(outRedirect);
+            
+            List<Process> procs = ProcessBuilder.startPipeline(pbs);
+            for (Process p : procs) p.waitFor();
             return new String[]{"", ""};
-        } 
-        else if (leftIsBuiltin && !rightIsBuiltin) {
-            ProcessBuilder pb2 = new ProcessBuilder(rightTokens).directory(currentDir.toFile());
-            pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
-            pb2.redirectOutput(outRedirect);
-            pb2.redirectError(errRedirect);
-            Process p2 = pb2.start();
-            
-            String[] leftOut = executeCommand(leftTokens, false, null, false, null, false);
-            try (OutputStream os = p2.getOutputStream()) { os.write(leftOut[0].getBytes()); }
-            p2.waitFor();
-            
-            if (!leftOut[1].isEmpty()) {
-                if (stderrRedirectFile != null) Files.writeString(currentDir.resolve(stderrRedirectFile), leftOut[1], StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-                else System.err.print(leftOut[1]);
-            }
-            return new String[]{"", ""};
-        } 
-        else if (!leftIsBuiltin && rightIsBuiltin) {
-            ProcessBuilder pb1 = new ProcessBuilder(leftTokens).directory(currentDir.toFile());
-            pb1.redirectOutput(ProcessBuilder.Redirect.PIPE);
-            pb1.redirectError(errRedirect);
-            Process p1 = pb1.start();
-            
-            try (InputStream is = p1.getInputStream()) { is.readAllBytes(); }
-            String[] rightOut = executeCommand(rightTokens, false, null, false, null, false);
-            p1.waitFor();
-            
-            if (!rightOut[1].isEmpty()) {
-                if (stderrRedirectFile != null) Files.writeString(currentDir.resolve(stderrRedirectFile), rightOut[1], StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-                else System.err.print(rightOut[1]);
-            }
-            return new String[]{rightOut[0], ""};
-        } 
-        else {
-            String[] leftOut = executeCommand(leftTokens, false, null, false, null, false);
-            String[] rightOut = executeCommand(rightTokens, false, null, false, null, false);
-            
-            if (!leftOut[1].isEmpty()) {
-                if (stderrRedirectFile != null) Files.writeString(currentDir.resolve(stderrRedirectFile), leftOut[1], StandardOpenOption.CREATE, appendStderr ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING);
-                else System.err.print(leftOut[1]);
-            }
-            if (!rightOut[1].isEmpty()) {
-                if (stderrRedirectFile != null) Files.writeString(currentDir.resolve(stderrRedirectFile), rightOut[1], StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-                else System.err.print(rightOut[1]);
-            }
-            return new String[]{rightOut[0], ""};
         }
+
+        // Mixed pipeline execution using Threads and Piped Streams
+        Thread[] threads = new Thread[n];
+        PipedInputStream[] pipedIns = new PipedInputStream[n];
+        PipedOutputStream[] pipedOuts = new PipedOutputStream[n];
+        
+        for (int i = 0; i < n - 1; i++) {
+            pipedIns[i] = new PipedInputStream();
+            pipedOuts[i] = new PipedOutputStream(pipedIns[i]);
+        }
+
+        OutputStream finalOut;
+        boolean finalOutIsSystemOut = false;
+        if (stdoutRedirectFile == null) {
+            finalOut = System.out;
+            finalOutIsSystemOut = true;
+        } else {
+            File f = currentDir.resolve(stdoutRedirectFile).toFile();
+            finalOut = new FileOutputStream(f, appendStdout);
+        }
+
+        OutputStream finalErr;
+        boolean finalErrIsSystemErr = false;
+        if (stderrRedirectFile == null) {
+            finalErr = System.err;
+            finalErrIsSystemErr = true;
+        } else {
+            File f = currentDir.resolve(stderrRedirectFile).toFile();
+            finalErr = new FileOutputStream(f, appendStderr);
+        }
+
+        for (int i = 0; i < n; i++) {
+            final int idx = i;
+            final List<String> cmd = commands.get(i);
+            final InputStream inStream = (i == 0) ? new ByteArrayInputStream(new byte[0]) : pipedIns[i - 1];
+            final OutputStream outStream = (i == n - 1) ? finalOut : pipedOuts[i];
+            
+            threads[i] = new Thread(() -> {
+                try {
+                    if (BUILTINS.contains(cmd.get(0))) {
+                        String[] res = executeBuiltin(cmd);
+                        outStream.write(res[0].getBytes());
+                        outStream.flush();
+                        finalErr.write(res[1].getBytes());
+                        finalErr.flush();
+                    } else {
+                        ProcessBuilder pb = new ProcessBuilder(cmd).directory(currentDir.toFile());
+                        if (stderrRedirectFile != null) {
+                            File errFile = currentDir.resolve(stderrRedirectFile).toFile();
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(errFile));
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+                        
+                        Process p = pb.start();
+                        
+                        Thread pumpIn = new Thread(() -> {
+                            try {
+                                byte[] buf = new byte[4096];
+                                int len;
+                                while ((len = inStream.read(buf)) != -1) {
+                                    p.getOutputStream().write(buf, 0, len);
+                                    p.getOutputStream().flush();
+                                }
+                                p.getOutputStream().close();
+                            } catch (IOException e) {}
+                        });
+                        pumpIn.start();
+                        
+                        Thread pumpOut = new Thread(() -> {
+                            try {
+                                byte[] buf = new byte[4096];
+                                int len;
+                                while ((len = p.getInputStream().read(buf)) != -1) {
+                                    outStream.write(buf, 0, len);
+                                    outStream.flush();
+                                }
+                            } catch (IOException e) {}
+                        });
+                        pumpOut.start();
+                        
+                        p.waitFor();
+                        pumpIn.join();
+                        pumpOut.join();
+                    }
+                    if (idx == n - 1 && !finalOutIsSystemOut) outStream.close();
+                    if (idx < n - 1) pipedOuts[idx].close();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            });
+            threads[i].start();
+        }
+        
+        for (Thread t : threads) t.join();
+        
+        if (!finalOutIsSystemOut) finalOut.close();
+        if (!finalErrIsSystemErr) finalErr.close();
+        
+        return new String[]{"", ""};
     }
 
     private static String[] runExternal(List<String> tokens, boolean isBackground,
