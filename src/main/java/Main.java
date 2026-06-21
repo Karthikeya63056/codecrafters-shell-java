@@ -548,17 +548,14 @@ public class Main {
             }
         }
 
-        ProcessBuilder.Redirect outRedirect = ProcessBuilder.Redirect.INHERIT;
-        if (stdoutRedirectFile != null) {
-            File outFile = currentDir.resolve(stdoutRedirectFile).toFile();
-            outRedirect = appendStdout ? ProcessBuilder.Redirect.appendTo(outFile) : ProcessBuilder.Redirect.to(outFile);
-        }
+        // Make Redirect objects final using ternary operator
+        final ProcessBuilder.Redirect outRedirect = (stdoutRedirectFile != null) ? 
+            (appendStdout ? ProcessBuilder.Redirect.appendTo(currentDir.resolve(stdoutRedirectFile).toFile()) : ProcessBuilder.Redirect.to(currentDir.resolve(stdoutRedirectFile).toFile())) : 
+            ProcessBuilder.Redirect.INHERIT;
 
-        ProcessBuilder.Redirect errRedirect = ProcessBuilder.Redirect.INHERIT;
-        if (stderrRedirectFile != null) {
-            File errFile = currentDir.resolve(stderrRedirectFile).toFile();
-            errRedirect = appendStderr ? ProcessBuilder.Redirect.appendTo(errFile) : ProcessBuilder.Redirect.to(errFile);
-        }
+        final ProcessBuilder.Redirect errRedirect = (stderrRedirectFile != null) ? 
+            (appendStderr ? ProcessBuilder.Redirect.appendTo(currentDir.resolve(stderrRedirectFile).toFile()) : ProcessBuilder.Redirect.to(currentDir.resolve(stderrRedirectFile).toFile())) : 
+            ProcessBuilder.Redirect.INHERIT;
 
         if (allExternal) {
             List<ProcessBuilder> pbs = new ArrayList<>();
