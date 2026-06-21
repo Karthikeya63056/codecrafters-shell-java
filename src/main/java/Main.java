@@ -17,9 +17,6 @@ public class Main {
     // Maintain the current directory state
     private static Path currentDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
     
-    // Track background job IDs
-    private static int backgroundJobCounter = 0;
-    
     // Data structure to track background jobs
     private static class Job {
         int jobNumber;
@@ -659,12 +656,20 @@ public class Main {
 
             if (isBackground) {
                 long pid = process.pid();
-                backgroundJobCounter++;
-                System.out.println("[" + backgroundJobCounter + "] " + pid);
+                
+                // Calculate next job number dynamically
+                int nextJobNumber = 1;
+                for (Job j : jobs) {
+                    if (j.jobNumber >= nextJobNumber) {
+                        nextJobNumber = j.jobNumber + 1;
+                    }
+                }
+                
+                System.out.println("[" + nextJobNumber + "] " + pid);
                 System.out.flush();
                 
                 String cmdStr = String.join(" ", tokens) + " &";
-                jobs.add(new Job(backgroundJobCounter, pid, cmdStr, process));
+                jobs.add(new Job(nextJobNumber, pid, cmdStr, process));
                 
                 return new String[]{"", ""};
             }
