@@ -585,25 +585,15 @@ public class Main {
             pipedOuts[i] = new PipedOutputStream(pipedIns[i]);
         }
 
-        OutputStream finalOut;
-        boolean finalOutIsSystemOut = false;
-        if (stdoutRedirectFile == null) {
-            finalOut = System.out;
-            finalOutIsSystemOut = true;
-        } else {
-            File f = currentDir.resolve(stdoutRedirectFile).toFile();
-            finalOut = new FileOutputStream(f, appendStdout);
-        }
+        final boolean isStdoutRedirected = (stdoutRedirectFile != null);
+        final OutputStream finalOut = isStdoutRedirected ? 
+            new FileOutputStream(currentDir.resolve(stdoutRedirectFile).toFile(), appendStdout) : 
+            System.out;
 
-        OutputStream finalErr;
-        boolean finalErrIsSystemErr = false;
-        if (stderrRedirectFile == null) {
-            finalErr = System.err;
-            finalErrIsSystemErr = true;
-        } else {
-            File f = currentDir.resolve(stderrRedirectFile).toFile();
-            finalErr = new FileOutputStream(f, appendStderr);
-        }
+        final boolean isStderrRedirected = (stderrRedirectFile != null);
+        final OutputStream finalErr = isStderrRedirected ? 
+            new FileOutputStream(currentDir.resolve(stderrRedirectFile).toFile(), appendStderr) : 
+            System.err;
 
         for (int i = 0; i < n; i++) {
             final int idx = i;
@@ -621,12 +611,7 @@ public class Main {
                         finalErr.flush();
                     } else {
                         ProcessBuilder pb = new ProcessBuilder(cmd).directory(currentDir.toFile());
-                        if (stderrRedirectFile != null) {
-                            File errFile = currentDir.resolve(stderrRedirectFile).toFile();
-                            pb.redirectError(ProcessBuilder.Redirect.appendTo(errFile));
-                        } else {
-                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        }
+                        pb.redirectError(errRedirect);
                         
                         Process p = pb.start();
                         
@@ -659,7 +644,7 @@ public class Main {
                         pumpIn.join();
                         pumpOut.join();
                     }
-                    if (idx == n - 1 && !finalOutIsSystemOut) outStream.close();
+                    if (idx == n - 1 && isStdoutRedirected) outStream.close();
                     if (idx < n - 1) pipedOuts[idx].close();
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -670,8 +655,8 @@ public class Main {
         
         for (Thread t : threads) t.join();
         
-        if (!finalOutIsSystemOut) finalOut.close();
-        if (!finalErrIsSystemErr) finalErr.close();
+        if (isStdoutRedirected) finalOut.close();
+        if (isStderrRedirected) finalErr.close();
         
         return new String[]{"", ""};
     }
