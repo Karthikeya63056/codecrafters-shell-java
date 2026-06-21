@@ -503,6 +503,13 @@ public class Main {
     private static String[] executeCommand(List<String> tokens, boolean isBackground,
                                            String stdoutRedirectFile, boolean appendStdout,
                                            String stderrRedirectFile, boolean appendStderr) throws Exception {
+        
+        // Check for pipeline operator '|'
+        int pipeIndex = tokens.indexOf("|");
+        if (pipeIndex != -1) {
+            return runPipeline(tokens, pipeIndex, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
+        }
+
         String command = tokens.get(0);
 
         switch (command) {
@@ -627,6 +634,81 @@ public class Main {
             default:
                 return runExternal(tokens, isBackground, stdoutRedirectFile, appendStdout, stderrRedirectFile, appendStderr);
         }
+    }
+
+    private static String[] runPipeline(List<String> tokens, int pipeIndex, boolean isBackground,
+                                        String stdoutRedirectFile, boolean appendStdout,
+                                        String stderrRedirectFile, boolean appendStderr) throws Exception {
+        List<String> leftTokens = tokens.subList(0, pipeIndex);
+        List<String> rightTokens = tokens.subList(pipeIndex + 1, tokens.size());
+
+        ProcessBuilder pb1 = new ProcessBuilder(leftTokens).directory(currentDir.toFile());
+        ProcessBuilder pb2 = new ProcessBuilder(rightTokens).directory(currentDir.toFile());
+
+        if (isBackground) {
+            if (stdoutRedirectFile != null) {
+                File outFile = currentDir.resolve(stdoutRedirectFile).toFile();
+                pb2.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(outFile) : ProcessBuilder.Redirect.to(outFile));
+            } else {
+                pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            }
+
+            if (stderrRedirectFile != null) {
+                File errFile = currentDir.resolve(stderrRedirectFile).toFile();
+                pb1.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(errFile) : ProcessBuilder.Redirect.to(errFile));
+                pb2.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(errFile) : ProcessBuilder.Redirect.to(errFile));
+            } else {
+                pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
+                pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+            }
+        }
+
+        List<Process> processes;
+        try {
+            // startPipeline natively connects stdout of pb1 to stdin of pb2
+            processes = ProcessBuilder.startPipeline(Arrays.asList(pb1, pb2));
+        } catch (IOException e) {
+            return new String[]{"", "command not found\n"};
+        }
+
+        Process p1 = processes.get(0);
+        Process p2 = processes.get(1);
+
+        if (isBackground) {
+            int nextJobNumber = 1;
+            for (Job j : jobs) {
+                if (j.jobNumber >= nextJobNumber) {
+                    nextJobNumber = j.jobNumber + 1;
+                }
+            }
+            System.out.println("[" + nextJobNumber + "] " + p1.pid());
+            System.out.flush();
+            
+            String cmdStr = String.join(" ", tokens) + " &";
+            // Track the second process to accurately monitor the pipeline's completion state
+            jobs.add(new Job(nextJobNumber, p1.pid(), cmdStr, p2)); 
+            return new String[]{"", ""};
+        }
+
+        String stdout = "";
+        try (InputStream is = p2.getInputStream()) {
+            stdout = new String(is.readAllBytes());
+        }
+
+        String stderr1 = "";
+        try (InputStream es = p1.getErrorStream()) {
+            stderr1 = new String(es.readAllBytes());
+        }
+
+        String stderr2 = "";
+        try (InputStream es = p2.getErrorStream()) {
+            stderr2 = new String(es.readAllBytes());
+        }
+
+        p1.waitFor();
+        p2.waitFor();
+
+        return new String[]{stdout, stderr1 + stderr2};
     }
 
     private static String[] runExternal(List<String> tokens, boolean isBackground,
