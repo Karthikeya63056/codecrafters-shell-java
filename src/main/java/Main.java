@@ -645,27 +645,32 @@ public class Main {
         ProcessBuilder pb1 = new ProcessBuilder(leftTokens).directory(currentDir.toFile());
         ProcessBuilder pb2 = new ProcessBuilder(rightTokens).directory(currentDir.toFile());
 
-        if (isBackground) {
-            if (stdoutRedirectFile != null) {
-                File outFile = currentDir.resolve(stdoutRedirectFile).toFile();
-                pb2.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(outFile) : ProcessBuilder.Redirect.to(outFile));
-            } else {
-                pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-            }
+        // startPipeline requires pb1's stdout and pb2's stdin to be PIPE
+        pb1.redirectOutput(ProcessBuilder.Redirect.PIPE);
+        pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
 
-            if (stderrRedirectFile != null) {
-                File errFile = currentDir.resolve(stderrRedirectFile).toFile();
-                pb1.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(errFile) : ProcessBuilder.Redirect.to(errFile));
-                pb2.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(errFile) : ProcessBuilder.Redirect.to(errFile));
-            } else {
-                pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
-                pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
-            }
+        // Handle stderr for both processes
+        if (stderrRedirectFile != null) {
+            File errFile = currentDir.resolve(stderrRedirectFile).toFile();
+            ProcessBuilder.Redirect errRedirect = appendStderr ? ProcessBuilder.Redirect.appendTo(errFile) : ProcessBuilder.Redirect.to(errFile);
+            pb1.redirectError(errRedirect);
+            pb2.redirectError(errRedirect);
+        } else {
+            pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
+            pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        // Handle stdout for the final process in the pipeline
+        if (stdoutRedirectFile != null) {
+            File outFile = currentDir.resolve(stdoutRedirectFile).toFile();
+            pb2.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(outFile) : ProcessBuilder.Redirect.to(outFile));
+        } else {
+            // Use INHERIT so the OS streams output directly to the terminal without Java buffering it
+            pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
 
         List<Process> processes;
         try {
-            // startPipeline natively connects stdout of pb1 to stdin of pb2
             processes = ProcessBuilder.startPipeline(Arrays.asList(pb1, pb2));
         } catch (IOException e) {
             return new String[]{"", "command not found\n"};
@@ -690,25 +695,12 @@ public class Main {
             return new String[]{"", ""};
         }
 
-        String stdout = "";
-        try (InputStream is = p2.getInputStream()) {
-            stdout = new String(is.readAllBytes());
-        }
-
-        String stderr1 = "";
-        try (InputStream es = p1.getErrorStream()) {
-            stderr1 = new String(es.readAllBytes());
-        }
-
-        String stderr2 = "";
-        try (InputStream es = p2.getErrorStream()) {
-            stderr2 = new String(es.readAllBytes());
-        }
-
+        // Wait for both processes to finish. 
+        // Since we used INHERIT, output is already printed to the terminal natively.
         p1.waitFor();
         p2.waitFor();
 
-        return new String[]{stdout, stderr1 + stderr2};
+        return new String[]{"", ""};
     }
 
     private static String[] runExternal(List<String> tokens, boolean isBackground,
