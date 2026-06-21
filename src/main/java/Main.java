@@ -52,6 +52,14 @@ public class Main {
         PrintWriter out = terminal.writer();
 
         while (true) {
+            // 1. Automatic reaping before prompt
+            String reapedOutput = reapJobs();
+            if (!reapedOutput.isEmpty()) {
+                System.out.print(reapedOutput);
+                System.out.flush();
+            }
+
+            // 2. Print prompt
             out.print("$ ");
             out.flush();
 
@@ -464,6 +472,37 @@ public class Main {
         }
     }
 
+    private static String reapJobs() {
+        List<Job> currentJobs = new ArrayList<>(jobs);
+        currentJobs.sort(Comparator.comparingInt(j -> j.jobNumber));
+        int size = currentJobs.size();
+        StringBuilder sb = new StringBuilder();
+        List<Job> toRemove = new ArrayList<>();
+        
+        for (int i = 0; i < size; i++) {
+            Job job = currentJobs.get(i);
+            char marker = ' ';
+            if (i == size - 1) {
+                marker = '+';
+            } else if (i == size - 2) {
+                marker = '-';
+            }
+            
+            boolean isAlive = job.process.isAlive();
+            if (!isAlive) {
+                String cmdStr = job.command;
+                if (cmdStr.endsWith(" &")) {
+                    cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
+                }
+                sb.append(String.format("[%d]%c  %-24s%s\n", job.jobNumber, marker, "Done", cmdStr));
+                toRemove.add(job);
+            }
+        }
+        
+        jobs.removeAll(toRemove);
+        return sb.toString();
+    }
+
     private static String[] executeCommand(List<String> tokens, boolean isBackground,
                                            String stdoutRedirectFile, boolean appendStdout,
                                            String stderrRedirectFile, boolean appendStderr) throws Exception {
@@ -556,7 +595,6 @@ public class Main {
                 return new String[]{"", ""};
 
             case "jobs":
-                // Take a snapshot of current jobs and sort them by job number
                 List<Job> currentJobs = new ArrayList<>(jobs);
                 currentJobs.sort(Comparator.comparingInt(j -> j.jobNumber));
                 int size = currentJobs.size();
@@ -566,21 +604,17 @@ public class Main {
                 for (int i = 0; i < size; i++) {
                     Job job = currentJobs.get(i);
                     char marker = ' ';
-                    
-                    // Assign markers based on the current list of jobs being displayed
                     if (i == size - 1) {
                         marker = '+';
                     } else if (i == size - 2) {
                         marker = '-';
                     }
                     
-                    // Check if process is still alive (non-blocking)
                     boolean isAlive = job.process.isAlive();
                     String status = isAlive ? "Running" : "Done";
                     String cmdStr = job.command;
                     
                     if (!isAlive) {
-                        // Strip trailing " &" for completed jobs
                         if (cmdStr.endsWith(" &")) {
                             cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
                         }
@@ -590,7 +624,6 @@ public class Main {
                     sb.append(String.format("[%d]%c  %-24s%s\n", job.jobNumber, marker, status, cmdStr));
                 }
                 
-                // Reap completed jobs from the actual job table so they don't appear next time
                 jobs.removeAll(toRemove);
                 return new String[]{sb.toString(), ""};
 
